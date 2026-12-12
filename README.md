@@ -1,7 +1,13 @@
-# Sound Recorder
+<p align="center">
+  <img src="src/Recorder/wwwroot/favicon.svg" alt="Sound Recorder icon: a red record dot beside three green level bars" width="112">
+</p>
 
-**Turn a small Windows PC and a USB audio interface into a recorder that
-records every scheduled event by itself and never needs a button pressed.**
+<h1 align="center">Sound Recorder</h1>
+
+<p align="center"><b>Turn a small Windows PC and a USB audio interface into a recorder that
+records every scheduled event by itself and never needs a button pressed.</b></p>
+
+![The file viewer: a recording's waveform with four named sections marked on it, ready to save as separate files](docs/images/file-viewer.png)
 
 Hardware recorders get old, eat SD cards, and depend on someone remembering to
 press Record. Sound Recorder runs as a Windows service on a small PC in the
@@ -55,6 +61,8 @@ page needs no training beyond "it's already recording".
   a laptop or a phone (light and dark modes). Other devices sign in with a
   password, and remote access goes over [Tailscale](https://tailscale.com),
   with no ports opened to the internet.
+
+  <img src="docs/images/phone-dark.png" alt="The same file viewer on a phone in dark mode, with tabs for Record, Files, Schedule and Settings along the bottom" width="300">
 - **It keeps Windows out of the way.** Scripts stop update restarts during the
   day, disable sleep and the power button, remove pop-up apps, and open the
   page full screen at sign-in.
