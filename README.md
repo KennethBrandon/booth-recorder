@@ -123,3 +123,14 @@ Installed and running at one site. The features above have been tested on
 the real hardware, including real power cuts. Not yet done: tuning the
 automatic level control and low-cut by ear with live programme material,
 and trying the page on a range of phones.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). Use it, change it and share it, including
+commercially; keep the copyright notice.
+
+A built copy also contains third-party libraries under their own licences:
+[NAudio](https://github.com/naudio/NAudio) and
+[NAudio.Lame](https://github.com/Corey-M/NAudio.Lame) (MIT), and the LAME MP3
+encoder (`libmp3lame.*.dll`, [LGPL](https://lame.sourceforge.io/license.txt)).
+If you hand out a built copy, include those notices.
