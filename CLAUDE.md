@@ -140,6 +140,10 @@ rename those: the installed PC and the scripts find things by them.
 - `Access.cs`: page password (PBKDF2 in `password.json`), sessions
   (`sessions.json`, token hashes only), wrong-password pauses, who counts as
   the booth, and `ListenConfig` (loopback until a password exists).
+- `scripts/make-screenshots.ps1`: retakes the README's Record screenshot
+  with headless Edge from a copy of `wwwroot` and fake data in
+  `scripts/screenshot-stub.js` (no recorder or admin). Rerun it after a
+  change to the Record screen. The file viewer shots were taken by hand.
 - `scripts/open-to-tailscale.ps1`: the firewall rule for port 8080 from
   Tailscale only (admin; `-Remove`, `-DryRun`; log `firewall-log.txt`).
 
