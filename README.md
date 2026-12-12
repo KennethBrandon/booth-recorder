@@ -19,7 +19,7 @@ It was built for one job and built to be boring: **a missed recording is the
 failure it exists to prevent.**
 
 <p align="center">
-  <img src="docs/images/record-phone-dark.png" alt="The Record screen on a phone during a scheduled recording: a red RECORDING badge, the running time, the file name, when it will stop by itself, buttons to add 10 or 30 minutes, the input meters, a live waveform and a Hold to stop button" width="280">
+  <img src="docs/images/record-phone-dark.png" alt="The Record screen on a phone during a scheduled recording: a red RECORDING badge, the running time, the file name, when it will stop by itself, buttons to add 10 or 30 minutes, the input meters, a live waveform, a solid red Recording button and a Hold to stop button" width="280">
   &nbsp;&nbsp;
   <img src="docs/images/viewer-phone-dark.png" alt="The file viewer on a phone in dark mode: a recording's waveform with numbered section marks, play controls, and Start section here and End section here buttons" width="280">
 </p>
