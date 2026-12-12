@@ -223,6 +223,9 @@ retrying; password-protect the web UI.
 - Record is home: timer and meters get the most room, plus a line on what
   happens next ("Scheduled until 11:30", "Next: Wednesday 19:00").
 - Record lock shows as "Hold to stop" rather than a PIN.
+- The Record button is a red outline while waiting and solid red, reading
+  "● Recording", only while recording or pressed (asked by the sound team
+  2026-12-11: a solid red Record looked like it was recording).
 - Files lists recordings by day and time in plain words. **Tapping a
   recording opens the file viewer** (2026-12-05, replacing the
   small player at the bottom): waveform, play, zoom, Download, Rename,
