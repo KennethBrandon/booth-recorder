@@ -1,0 +1,27 @@
+# Build output
+bin/
+obj/
+publish/
+
+# IDE
+.vs/
+.vscode/
+*.user
+
+# Local runtime data (never commit recordings, logs or secrets)
+*.mp3
+*.wav
+*.log
+data/
+settings.local.json
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Private details of the real installation (names, network, machine audit).
+# This repository is public: keep them out of git.
+CLAUDE.local.md
+docs/private/
+
+# Stray output folder from a mistyped publish command
+/--nologo/

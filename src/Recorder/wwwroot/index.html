@@ -1,0 +1,2941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sound Recorder</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+  // Light / dark choice is kept per browser. "System" (nothing saved) follows the device.
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) { }
+  })();
+</script>
+<style>
+  /* ------------------------------------------------------------ colours */
+  :root {
+    color-scheme: light;
+    --bg: #eef0f3; --panel: #ffffff; --line: #d3d8df; --text: #14171c; --dim: #505a68;
+    --well: #e4e7ec; --hover: #f3f5f8; --sel: #e6eefb;
+    --red: #c8252a; --red-text: #b01e23; --green: #1e8449; --amber: #f0b43c; --amber-text: #8a5a00;
+    --accent: #1f5fbf; --accent-text: #ffffff; --stop: #4a5361; --hold: #14171c;
+    --wave-played: #1f5fbf; --wave-rest: #9ba5b3; --mark: #a34e00; --region: rgba(31,95,191,.13);
+    --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  :root[data-theme=dark] {
+    color-scheme: dark;
+    --bg: #14171c; --panel: #1e232b; --line: #343c48; --text: #e8ebf0; --dim: #a3adbb;
+    --well: #0d0f13; --hover: #262c36; --sel: #253248;
+    --red: #d4302f; --red-text: #ff6b6d; --green: #37b36a; --amber: #e8a93a; --amber-text: #f0bb55;
+    --accent: #2f6fd0; --accent-text: #ffffff; --stop: #3a424f; --hold: #ffffff;
+    --wave-played: #6ea2f5; --wave-rest: #566273; --mark: #f0a33a; --region: rgba(120,160,230,.16);
+    --shadow: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) {
+      color-scheme: dark;
+      --bg: #14171c; --panel: #1e232b; --line: #343c48; --text: #e8ebf0; --dim: #a3adbb;
+      --well: #0d0f13; --hover: #262c36; --sel: #253248;
+      --red: #d4302f; --red-text: #ff6b6d; --green: #37b36a; --amber: #e8a93a; --amber-text: #f0bb55;
+      --accent: #2f6fd0; --accent-text: #ffffff; --stop: #3a424f; --hold: #ffffff;
+      --wave-played: #6ea2f5; --wave-rest: #566273; --mark: #f0a33a; --region: rgba(120,160,230,.16);
+      --shadow: none;
+    }
+  }
+
+  /* ------------------------------------------------------------- layout */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.4 "Segoe UI", system-ui, sans-serif;
+    --tabs-h: 0px;
+    padding-bottom: calc(var(--tabs-h) + 16px);
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .35; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  header {
+    display: flex; align-items: center; gap: 24px;
+    padding: 10px 24px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0; font-size: 21px; font-weight: 600; white-space: nowrap; }
+  #clock { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
+
+  #tabs { display: flex; gap: 4px; }
+  #tabs button {
+    display: flex; align-items: center; gap: 8px;
+    border: 0; background: none; padding: 10px 16px; border-radius: 8px;
+    font-size: 17px; font-weight: 600; color: var(--dim); min-height: 48px;
+  }
+  #tabs button svg { width: 22px; height: 22px; flex: none; }
+  #tabs button[aria-current=page] { color: var(--accent); background: var(--sel); }
+  :root[data-theme=dark] #tabs button[aria-current=page] { color: #8db8ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) #tabs button[aria-current=page] { color: #8db8ff; } }
+  #tabs .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); display: none; }
+  body.recording #tabs .rec-tab .dot { display: inline-block; }
+
+  #alerts { position: sticky; top: 0; z-index: 20; }
+  .alert {
+    display: none; padding: 14px 24px; font-size: 22px; font-weight: 700;
+    background: var(--red); color: #fff; text-align: center;
+  }
+  .alert.show { display: block; animation: flash 1.2s steps(2, start) infinite; }
+  .alert.warn { background: var(--amber); color: #1b1300; animation: none; font-size: 18px; }
+  @keyframes flash { 50% { background: #8f1c1e; } }
+  @media (prefers-reduced-motion: reduce) { .alert.show { animation: none; } }
+
+  main { width: 100%; max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+  #v-files, #v-settings { max-width: 980px; margin: 0 auto; }
+  main > .view { display: none; }
+  body[data-view=record] #v-record,
+  body[data-view=files] #v-files,
+  body[data-view=schedule] #v-schedule,
+  body[data-view=settings] #v-settings,
+  body[data-view=sections] #v-sections { display: block; }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 22px; box-shadow: var(--shadow);
+  }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  h2 { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+  .muted { color: var(--dim); }
+  .msg { min-height: 1.4em; }
+  .msg.bad { color: var(--red-text); font-weight: 600; }
+  .msg.good { color: var(--green); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 10px 18px; min-height: 48px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
+  }
+  .btn:hover:not(:disabled) { background: var(--hover); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.link { border: 0; background: none; color: var(--accent); padding: 8px 4px; min-height: 40px; }
+  :root[data-theme=dark] .btn.link { color: #8db8ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .btn.link { color: #8db8ff; } }
+
+  /* --------------------------------------------------------------- record */
+  #v-record .cols { display: grid; gap: 16px; }
+  #state { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; }
+  #badge {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 28px; font-weight: 700; letter-spacing: .04em; color: var(--dim);
+  }
+  #recDot { width: 22px; height: 22px; border-radius: 50%; background: var(--line); }
+  body.recording #badge { color: var(--red-text); }
+  body.recording #recDot { background: var(--red); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { body.recording #recDot { animation: none; } }
+  #elapsed { font-size: 64px; font-weight: 300; font-variant-numeric: tabular-nums; margin-left: auto; line-height: 1.1; }
+  #file { color: var(--dim); width: 100%; min-height: 1.4em; overflow-wrap: anywhere; }
+  #nextLine { width: 100%; padding-top: 10px; border-top: 1px solid var(--line); }
+  #nextLine.bad { color: var(--amber-text); font-weight: 700; }
+  /* The last 15 minutes before a scheduled start. */
+  #countdown { width: 100%; padding: 12px 16px; border: 2px solid var(--accent); border-radius: 10px; }
+  #countdown[hidden] { display: none; }
+  #cdLead { font-weight: 600; }
+  #cdTime { font-size: 48px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  #cdNote { color: var(--dim); }
+  #countdown.soon { border-color: var(--red); }
+  #countdown.soon #cdTime { color: var(--red-text); font-weight: 600; }
+  #countdown.manual { border-color: var(--amber); }
+  #countdown.manual #cdNote { color: var(--amber-text); font-weight: 600; }
+  /* The last 10 minutes of a scheduled recording. */
+  #endBox { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+  #endBox.counting { padding: 12px 16px; border: 2px solid var(--amber); border-radius: 10px; }
+  #endBox.last { border-color: var(--red); }
+  #endCount[hidden] { display: none; }
+  #endLead { font-weight: 600; }
+  #endTime { font-size: 48px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  #endBox.last #endTime { color: var(--red-text); font-weight: 600; }
+  #addTime { width: 100%; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+  #addTime[hidden] { display: none; }
+  #addTime .btn { min-width: 104px; }
+  #addTimeNote { font-size: 15px; }
+  /* On a phone the label takes its own line, so both buttons sit side by side. */
+  @media (max-width: 480px) { #addTimeLabel { flex-basis: 100%; } }
+
+  .meter-row { display: grid; grid-template-columns: 78px 1fr 92px; gap: 12px; align-items: center; margin: 8px 0; }
+  .meter-row .name { color: var(--dim); }
+  .meter-row .name small { display: block; font-size: 12px; line-height: 1.1; }
+  .meter-row .db { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 30px; background: var(--well); border-radius: 4px; overflow: hidden; }
+  .fill {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, var(--green) 0%, var(--green) 70%, var(--amber) 85%, var(--red) 97%);
+  }
+  .cover { position: absolute; top: 0; bottom: 0; right: 0; background: var(--well); width: 100%; }
+  .hold { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--hold); left: 0; }
+  .meter-row.unused .bar, .meter-row.unused .db { opacity: .35; }
+  .scale { display: grid; grid-template-columns: 78px 1fr 92px; gap: 12px; color: var(--dim); font-size: 13px; }
+  .scale div { position: relative; height: 18px; }
+  .scale span { position: absolute; transform: translateX(-50%); }
+  .clip { color: var(--red-text); font-weight: 700; }
+  #wave { width: 100%; height: 160px; display: block; margin-top: 12px; background: var(--well); border-radius: 4px; }
+
+  #buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  #buttons button {
+    font-size: 30px; font-weight: 700; padding: 24px; border-radius: 12px;
+    border: 0; color: #fff;
+  }
+  #rec { background: var(--red); }
+  #stop { background: var(--stop); position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* Hold to stop: a bar fills the button while it is held. */
+  #stop .holdfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--red); pointer-events: none; }
+  #stop.holding .holdfill { width: 100%; transition: width var(--hold-ms, 2000ms) linear; }
+  #stop .label { position: relative; }
+  #recMsg:empty { display: none; }
+  #recMsg.hint { color: var(--text); font-weight: 600; }
+
+  #info { display: flex; gap: 8px 32px; flex-wrap: wrap; color: var(--dim); }
+  #info b { color: var(--text); font-weight: 600; }
+
+  .side { display: none; }
+  .side ul { list-style: none; margin: 0; padding: 0; }
+  .side li + li { border-top: 1px solid var(--line); }
+  .side .slotline { padding: 8px 0; }
+  .side .slotline.now { color: var(--red-text); font-weight: 700; }
+  .side-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+
+  /* ---------------------------------------------------------------- files */
+  .file-list { list-style: none; margin: 0; padding: 0; }
+  .day-head { margin: 18px 0 6px; font-size: 15px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .day-head:first-child { margin-top: 0; }
+  .file { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin-bottom: 8px; overflow: hidden; }
+  .file .row { display: flex; align-items: stretch; min-height: 64px; }
+  .file .pick { display: flex; align-items: center; justify-content: center; width: 56px; flex: none; cursor: pointer; }
+  .file .pick input { width: 24px; height: 24px; margin: 0; cursor: pointer; }
+  .file .main {
+    flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 16px; align-items: center;
+    text-align: left; background: none; border: 0; padding: 10px 14px 10px 0;
+  }
+  .file .time { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; grid-row: span 2; min-width: 3.2em; }
+  .file .name { overflow-wrap: anywhere; font-weight: 600; }
+  .file .meta { color: var(--dim); font-size: 15px; }
+  .file .live { color: var(--red-text); font-weight: 700; }
+  .file .playing-mark { color: var(--accent); font-weight: 700; }
+  :root[data-theme=dark] .file .playing-mark { color: #8db8ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .file .playing-mark { color: #8db8ff; } }
+  .file .actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 14px 14px 56px; align-items: center; }
+  .file .actions .note { color: var(--dim); font-size: 15px; width: 100%; }
+  .file .rename { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 14px 14px 56px; align-items: center; }
+  .file .rename .field { display: flex; align-items: center; gap: 6px; flex: 1 1 260px; }
+  .file .rename input { flex: 1; min-width: 0; }
+  .file .rename .msg { width: 100%; }
+  #selBar {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: var(--sel); border: 1px solid var(--accent);
+  }
+  #filesHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 12px; }
+  #filesHead h2 { margin: 0; }
+  #filesMsg:empty { display: none; }
+  #filesMsg { margin-bottom: 12px; }
+
+  /* Sections saved from a master sit just under it. */
+  .file.sub { margin-left: 44px; position: relative; }
+  .file.sub::before { content: ''; position: absolute; left: -26px; top: -9px; bottom: 50%; width: 18px; border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); border-bottom-left-radius: 8px; }
+  .file .tag { color: var(--dim); font-size: 14px; font-weight: 600; }
+
+  /* ------------------------------------------------------------- sections */
+  #v-sections { max-width: 1100px; margin: 0 auto; }
+  #secHead { margin-bottom: 4px; }
+  #secTitle { margin: 0 0 2px; overflow-wrap: anywhere; }
+  #secMeta { color: var(--dim); font-size: 15px; }
+  #secActions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 14px; }
+  #secActions .note { color: var(--dim); font-size: 15px; }
+  #secRename { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; }
+  #secRename .field { display: flex; align-items: center; gap: 6px; flex: 1 1 260px; }
+  #secRename input { flex: 1; min-width: 0; }
+  #secRename .msg { width: 100%; }
+  #secOnly h3 { margin: 4px 0 10px; }
+  #v-sections.plain #secEdges, #v-sections.plain #secHint, #v-sections.plain #secOnly { display: none; }
+  #secWave { height: 170px; background: var(--well); }
+  #secTransport { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  #secPlay { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; }
+  #secPlay svg { width: 26px; height: 26px; }
+  #secTime { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 8.5em; }
+  #secStrip { display: block; width: 100%; height: 36px; margin-top: 6px; touch-action: none; cursor: grab; border-radius: 4px; background: var(--well); }
+  #secZoom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  #secZoom .btn.small { min-width: 48px; font-size: 18px; }
+  #secZoom #zoomAll { font-size: 15px; }
+  #zoomText { color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+  #secEdges { margin-left: auto; display: flex; flex-wrap: wrap; gap: 10px; }
+  #secEdges .btn { font-size: 18px; padding: 12px 20px; }
+  .wave-menu {
+    position: fixed; z-index: 30; min-width: 230px; padding: 6px; display: grid; gap: 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.28);
+  }
+  .wave-menu[hidden] { display: none; }
+  .wave-menu .when { color: var(--dim); font-size: 14px; padding: 4px 10px 2px; font-variant-numeric: tabular-nums; }
+  .wave-menu button { text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px; border-radius: 6px; cursor: pointer; }
+  .wave-menu button:hover, .wave-menu button:focus-visible { background: var(--sel); outline: none; }
+  .wave-menu button:disabled { color: var(--dim); cursor: default; background: none; }
+  #secHint { color: var(--dim); font-size: 15px; margin: 10px 0 0; }
+  .sec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .sec { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; background: var(--panel); }
+  .sec.current { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+  .sec-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .sec-head b { font-size: 18px; }
+  .sec-head .when { font-variant-numeric: tabular-nums; }
+  .sec-head .btn { margin-left: auto; }
+  .sec-name { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .sec-name select { min-width: 200px; }
+  .sec-name input[type=text] { flex: 1 1 200px; min-width: 0; }
+  .sec-file { color: var(--dim); font-size: 15px; overflow-wrap: anywhere; }
+  .sec-file .ok { color: var(--green); font-weight: 600; }
+  .sec-file .warn { color: var(--amber-text); font-weight: 600; }
+  .sec-edge { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 15px; }
+  .sec-edge .lbl { color: var(--mark); font-weight: 700; min-width: 8.5em; font-variant-numeric: tabular-nums; }
+  .sec-edge .lbl.open { color: var(--dim); font-weight: 600; }
+  .btn.small { min-height: 42px; padding: 6px 12px; font-size: 15px; }
+  #secSaveBar {
+    position: sticky; bottom: calc(var(--tabs-h) + 8px); z-index: 5; margin-top: 16px;
+    display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: 0 -2px 10px rgba(0,0,0,.12);
+  }
+  #secMsg { flex: 1 1 260px; }
+  #secMsg:empty, #secRemembered:empty { display: none; }
+  #secRemembered { color: var(--dim); font-size: 14px; }
+
+  input[type=password],
+  input[type=text], select {
+    padding: 10px 12px; border-radius: 8px; min-height: 48px;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  }
+
+  /* Waveforms you can drag along (the file viewer). */
+  canvas.wave { display: block; width: 100%; touch-action: none; cursor: pointer; border-radius: 4px; }
+
+  /* ------------------------------------------------------------- schedule */
+  #slots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 8px; }
+  .slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; }
+  .slot.now { border-color: var(--red); box-shadow: inset 4px 0 0 var(--red); }
+  .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .slot-head b { font-size: 18px; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+  .toggle input { width: 24px; height: 24px; margin: 0; cursor: pointer; }
+  .slot .fields { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+  .slot .fields label { color: var(--dim); }
+  .slot .hm { display: flex; align-items: center; gap: 6px; }
+  .slot.off .fields { opacity: .5; }
+  .slot .sum { color: var(--dim); font-size: 15px; }
+  #schedNow { margin: 0 0 4px; }
+  #schedNow.bad { color: var(--amber-text); font-weight: 700; }
+  #schedActions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
+  #scheduleNote { color: var(--dim); font-size: 15px; margin: 12px 0 0; }
+  #scheduleNote p { margin: 4px 0; }
+
+  /* ------------------------------------------------------------- settings */
+  #settingsForm { display: grid; grid-template-columns: max-content minmax(0, 340px); gap: 14px 20px; align-items: center; }
+  #settingsForm label { color: var(--dim); }
+  #settingsForm select, #settingsForm input { width: 100%; }
+  #settingsForm .wide { grid-column: 2; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  #settingsForm .wide.muted { font-size: 15px; margin-top: -8px; }
+  #settingsForm .check { color: var(--text); display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+  #settingsForm .check input { width: 24px; height: 24px; margin: 0; flex: none; }
+  /* Settings save themselves; this note floats above the tabs so it is seen
+     wherever the page is scrolled. */
+  #settingsMsg {
+    position: fixed; z-index: 20; left: 0; right: 0; margin: 0 auto; width: fit-content;
+    bottom: calc(var(--tabs-h, 0px) + 16px); max-width: calc(100vw - 32px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 18px; box-shadow: 0 4px 18px rgba(0,0,0,.25); min-height: 0;
+  }
+  #settingsMsg:empty { display: none; }
+  /* Schedule: once something is changed, the Save bar stays on screen. */
+  #schedActions.dirty {
+    position: sticky; bottom: calc(var(--tabs-h, 0px) + 8px); z-index: 5;
+    background: var(--panel); border: 2px solid var(--accent); border-radius: 10px;
+    padding: 10px 14px; box-shadow: 0 4px 18px rgba(0,0,0,.25);
+  }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg label { display: flex; align-items: center; gap: 8px; padding: 10px 18px; min-height: 48px; cursor: pointer; border-right: 1px solid var(--line); }
+  .seg label:last-child { border-right: 0; }
+  .seg input { width: 20px; height: 20px; margin: 0; }
+  .seg label:has(input:checked) { background: var(--sel); font-weight: 600; }
+
+  /* ------------------------------------------------- password and sign-in */
+  #pwForm { display: grid; grid-template-columns: max-content minmax(0, 340px); gap: 14px 20px; align-items: center; margin-top: 14px; }
+  #pwForm label { color: var(--dim); }
+  #pwForm input { width: 100%; }
+  #pwForm .wide { grid-column: 2; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  #pwState { margin: 0; }
+  #pwState.bad { color: var(--amber-text); font-weight: 700; }
+  #signin { display: none; position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow: auto; padding: 24px 16px; }
+  body.needs-signin #signin { display: block; }
+  body.needs-signin > header, body.needs-signin > main, body.needs-signin #alerts { display: none; }
+  #signin .panel { max-width: 420px; margin: 10vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  #signin h1 { font-size: 26px; margin: 0; }
+  #signin input[type=password] { width: 100%; font-size: 20px; }
+  #signin .tick { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+  #signin .tick input { width: 22px; height: 22px; margin: 0; }
+  #signin .btn { width: 100%; }
+
+  dialog {
+    border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; max-width: min(560px, calc(100vw - 32px));
+    background: var(--panel); color: var(--text);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog h2 { margin-bottom: 8px; }
+  dialog ul { margin: 8px 0 16px; padding-left: 22px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+  dialog .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
+
+  /* ---------------------------------------------- wide: the booth screen */
+  @media (min-width: 1000px) {
+    body[data-view=record] #v-record .cols { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); align-items: start; }
+    .side { display: flex; }
+  }
+
+  /* ------------------------------------------- narrow: phones and tablets */
+  @media (max-width: 999px) {
+    body { --tabs-h: calc(68px + env(safe-area-inset-bottom)); }
+    header { padding: 10px 16px; }
+    #tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 16; gap: 0;
+      height: var(--tabs-h); padding-bottom: env(safe-area-inset-bottom);
+      background: var(--panel); border-top: 1px solid var(--line);
+    }
+    #tabs button {
+      flex: 1; flex-direction: column; gap: 2px; justify-content: center;
+      border-radius: 0; font-size: 13px; padding: 6px 2px; position: relative;
+    }
+    #tabs button[aria-current=page] { background: none; }
+    #tabs .dot { position: absolute; top: 8px; left: calc(50% + 10px); }
+    main { padding: 14px 12px; }
+    .panel { padding: 14px 16px; }
+    #elapsed { font-size: 52px; }
+    #badge { font-size: 24px; }
+    #buttons button { font-size: 26px; padding: 22px 10px; }
+  }
+  @media (max-width: 520px) {
+    #elapsed { margin-left: 0; width: 100%; font-size: 56px; }
+    #clock .date { display: none; }
+    .seg { display: flex; flex-direction: column; }
+    .seg label { border-right: 0; border-bottom: 1px solid var(--line); }
+    .seg label:last-child { border-bottom: 0; }
+    .meter-row, .scale { grid-template-columns: 58px 1fr 76px; gap: 8px; }
+    #wave { height: 110px; }
+    #settingsForm { grid-template-columns: 1fr; gap: 6px; }
+    #settingsForm .wide { grid-column: 1; margin-bottom: 8px; }
+    #settingsForm label { margin-top: 8px; }
+    .file .actions, .file .rename { padding-left: 14px; }
+    .file.sub { margin-left: 26px; }
+    .file.sub::before { left: -18px; width: 12px; }
+    #secWave { height: 140px; }
+    #secEdges { margin-left: 0; width: 100%; }
+    .sec-edge .lbl { width: 100%; }
+    #secEdges .btn { flex: 1 1 0; padding: 12px 8px; font-size: 17px; }
+    #secTime { font-size: 19px; min-width: 0; }
+    .file .time { font-size: 19px; }
+    #slots { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body data-view="record">
+<div id="alerts">
+  <div id="offline" class="alert">NO CONNECTION TO THE RECORDER</div>
+  <div id="deviceAlert" class="alert" role="alert"></div>
+  <div id="errorAlert" class="alert warn"></div>
+  <div id="clockAlert" class="alert warn"></div>
+</div>
+
+<header>
+  <h1>Sound Recorder</h1>
+  <nav id="tabs" aria-label="Sections">
+    <button data-view="record" class="rec-tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>
+      Record<span class="dot"></span></button>
+    <button data-view="files">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Files</button>
+    <button data-view="schedule">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Schedule</button>
+    <button data-view="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      Settings</button>
+  </nav>
+  <div id="clock"></div>
+</header>
+
+<main>
+  <!-- =============================================================== RECORD -->
+  <section id="v-record" class="view" aria-label="Record">
+    <div class="cols">
+      <div class="stack">
+        <div class="panel" id="state">
+          <div id="badge"><span id="recDot"></span><span id="stateText">READY</span></div>
+          <div id="elapsed">0:00:00</div>
+          <div id="file"></div>
+          <div id="nextLine">Checking the schedule...</div>
+          <!-- Only in the last 15 minutes before a scheduled start. Counted on the
+               recorder's own clock (the same one as the clock at the top). -->
+          <div id="countdown" hidden>
+            <div id="cdLead">Recording starts by itself in</div>
+            <div id="cdTime">0:00</div>
+            <div id="cdNote"></div>
+          </div>
+          <!-- Only while a scheduled recording is running: move its stop time later. -->
+          <!-- In its last 10 minutes the box around these counts down to the stop,
+               on the recorder's own clock. -->
+          <div id="endBox">
+            <div id="endCount" hidden>
+              <div id="endLead">Recording stops by itself in</div>
+              <div id="endTime">0:00</div>
+            </div>
+            <div id="addTime" hidden>
+              <span id="addTimeLabel">Add time:</span>
+              <button class="btn" id="add10" type="button">+10 min</button>
+              <button class="btn" id="add30" type="button">+30 min</button>
+              <span id="addTimeNote" class="muted"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="meter-row" id="row1">
+            <div class="name">Input 1<small></small></div>
+            <div class="bar"><div class="fill"></div><div class="cover"></div><div class="hold"></div></div>
+            <div class="db">-- dB</div>
+          </div>
+          <div class="meter-row" id="row2">
+            <div class="name">Input 2<small></small></div>
+            <div class="bar"><div class="fill"></div><div class="cover"></div><div class="hold"></div></div>
+            <div class="db">-- dB</div>
+          </div>
+          <div class="scale"><div></div><div id="ticks"></div><div></div></div>
+          <canvas id="wave" width="1000" height="160" aria-label="Waveform of the last minute"></canvas>
+        </div>
+
+        <div id="buttons">
+          <button id="rec">● Record</button>
+          <button id="stop" disabled><span class="holdfill"></span><span class="label">■ Stop</span></button>
+        </div>
+        <div id="recMsg" class="msg bad" role="status"></div>
+
+        <div class="panel" id="info">
+          <div>Disk space left: <b id="disk">--</b></div>
+          <div>Room for about: <b id="room">--</b></div>
+          <div>Format: <b id="format">--</b></div>
+          <div>Sound: <b id="proc">--</b></div>
+        </div>
+      </div>
+
+      <!-- Wide screens only: the schedule and the latest recordings beside the recorder. -->
+      <div class="side stack">
+        <div class="panel">
+          <div class="side-head"><h2>Schedule</h2><button class="btn link" data-go="schedule">Change</button></div>
+          <ul id="sideSlots"></ul>
+        </div>
+        <div class="panel">
+          <div class="side-head"><h2>Latest recordings</h2><button class="btn link" data-go="files">All recordings</button></div>
+          <ul id="latest" class="file-list"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================ FILES -->
+  <section id="v-files" class="view" aria-label="Files">
+    <div id="filesHead">
+      <h2>Recordings</h2>
+      <span id="filesCount" class="muted"></span>
+    </div>
+    <div id="selBar" hidden>
+      <b id="selCount"></b>
+      <button class="btn danger" id="deleteSelected">Delete selected</button>
+      <button class="btn" id="clearSelected">Clear selection</button>
+    </div>
+    <div id="filesMsg" class="msg" role="status"></div>
+    <div id="fileGroups"></div>
+  </section>
+
+  <!-- ========================================================== FILE VIEWER -->
+  <!-- One recording: play it, download, rename or delete it, and (for a full
+       recording) mark sections with their own start and end and save them as files.
+       Leaving this screen stops playback. -->
+  <section id="v-sections" class="view" aria-label="File viewer">
+    <div id="secHead">
+      <button class="btn link" id="secBack">← All recordings</button>
+    </div>
+    <h2 id="secTitle"></h2>
+    <div id="secMeta"></div>
+    <div id="secActions">
+      <a class="btn" id="secDownload">Download</a>
+      <button class="btn" id="secRenameBtn">Rename</button>
+      <button class="btn" id="secDelete">Delete</button>
+      <button class="btn" id="secMasterBtn" hidden>Open the full recording</button>
+      <span class="note" id="secNote"></span>
+    </div>
+    <form id="secRename" hidden>
+      <label class="field"><span class="muted">New name</span>
+        <input type="text" id="secRenameInput" maxlength="100" autocomplete="off">
+        <span class="muted" id="secRenameExt"></span></label>
+      <button class="btn primary" type="submit" id="secRenameSave">Save name</button>
+      <button class="btn" type="button" id="secRenameCancel">Cancel</button>
+      <div class="msg bad" id="secRenameMsg" role="status"></div>
+    </form>
+    <div id="secProblem" class="msg bad" role="status"></div>
+    <div id="secBody" class="stack">
+      <div class="panel">
+        <canvas id="secWave" class="wave"></canvas>
+        <canvas id="secStrip" aria-hidden="true"></canvas>
+        <div id="secTransport">
+          <button id="secPlay" aria-label="Play"></button>
+          <button class="btn small" id="secBack10" aria-label="Back 10 seconds">−10 s</button>
+          <button class="btn small" id="secFwd10" aria-label="Forward 10 seconds">+10 s</button>
+          <span id="secTime">0:00 / 0:00</span>
+          <span id="secEdges">
+            <button class="btn primary" id="startHere">Start section here</button>
+            <button class="btn primary" id="endHere">End section here</button>
+          </span>
+        </div>
+        <div id="secZoom">
+          <button class="btn small" id="zoomOut" aria-label="Zoom out">−</button>
+          <button class="btn small" id="zoomIn" aria-label="Zoom in">+</button>
+          <button class="btn small" id="zoomAll">Whole recording</button>
+          <span id="zoomText"></span>
+        </div>
+        <p id="secHint">Play the recording, then press <b>Start section here</b> where a part begins and
+          <b>End section here</b> where it ends. You can also right-click the waveform (on a phone, press and hold).
+          Zoom in to put a start just before the first word, or an end just after the last one.
+          The numbered tabs on the waveform can be dragged.
+          Sections can overlap: for example the whole event, a talk inside it, and a short clip inside the talk.</p>
+      </div>
+      <div id="waveMenu" class="wave-menu" role="menu" aria-label="Waveform" hidden></div>
+      <div id="secOnly">
+        <h3>Sections</h3>
+        <ol id="secList" class="sec-list"></ol>
+        <div id="secSaveBar">
+          <button class="btn primary" id="secSave">Save sections</button>
+          <span id="secMsg" class="msg" role="status"></span>
+          <span id="secRemembered"></span>
+        </div>
+      </div>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </section>
+
+  <!-- ============================================================= SCHEDULE -->
+  <section id="v-schedule" class="view panel" aria-label="Schedule">
+    <h2>Schedule</h2>
+    <p id="schedNow"></p>
+    <p id="schedNext" class="muted" style="margin:0"></p>
+    <form id="scheduleForm">
+      <div id="slots"></div>
+      <div id="schedActions">
+        <button type="submit" class="btn primary">Save schedule</button>
+        <span id="scheduleMsg" class="msg" role="status"></span>
+      </div>
+      <div id="scheduleNote">
+        <p>Times follow this PC's clock (its own time zone, daylight saving included), in 24-hour time: 19:00 is 7 pm.</p>
+        <p>A stop time earlier than the start time means the recording runs past midnight.</p>
+        <p>If "Every week" is off, the slot records once and then switches itself off.</p>
+        <p>Pressing Stop during a scheduled time stops it until that time is over.</p>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============================================================= SETTINGS -->
+  <section id="v-settings" class="view stack" aria-label="Settings">
+    <div class="panel">
+      <h2>Recording</h2>
+      <div id="settingsMsg" class="msg" role="status" aria-live="polite"></div>
+      <form id="settingsForm">
+        <label for="setInput">Record from</label>
+        <select id="setInput">
+          <option value="input1">Input 1 (mono)</option>
+          <option value="input2">Input 2 (mono)</option>
+          <option value="stereo">Inputs 1 and 2 (stereo)</option>
+        </select>
+        <label for="setFormat">File type</label>
+        <select id="setFormat">
+          <option value="mp3:192">MP3, 192 kbps (standard)</option>
+          <option value="mp3:256">MP3, 256 kbps</option>
+          <option value="mp3:320">MP3, 320 kbps</option>
+          <option value="wav">WAV, 16-bit 44.1 kHz (about 7 times larger)</option>
+        </select>
+        <div class="wide muted">WAV is not compressed at all; sections can only be cut from MP3 recordings.</div>
+        <label for="setLowCut">Low-cut filter</label>
+        <select id="setLowCut">
+          <option value="0">Off (standard)</option>
+          <option value="80">80 Hz</option>
+          <option value="120">120 Hz</option>
+        </select>
+        <div class="wide muted">Takes out rumble and thumps below the chosen pitch; voices are not affected, but bass and drums get lighter.</div>
+        <label for="setAutoLevel">Auto level</label>
+        <select id="setAutoLevel">
+          <option value="gentle">Gentle (standard)</option>
+          <option value="stronger">Stronger</option>
+          <option value="off">Off</option>
+        </select>
+        <div class="wide muted">Slowly turns quiet speakers up and loud ones down, and stops peaks from distorting; Off records the sound exactly as it comes in.</div>
+        <label for="setHold">Stop button</label>
+        <label class="check"><input id="setHold" type="checkbox"> Hold for 2 seconds to stop</label>
+        <div class="wide muted">Stops a recording being ended by an accidental tap.</div>
+        <label for="setName">File name starts with</label>
+        <input id="setName" type="text" maxlength="40" autocomplete="off" enterkeyhint="done">
+        <label for="setSections">Section names</label>
+        <input id="setSections" type="text" maxlength="500" autocomplete="off" enterkeyhint="done">
+        <div class="wide muted">The names offered when you mark sections of a recording, separated by commas. Any other name can still be typed.</div>
+        <div class="wide muted">Each change is saved as soon as you make it, and used from the next recording. A recording that is running is not affected.</div>
+      </form>
+    </div>
+    <div class="panel">
+      <h2>Appearance</h2>
+      <div class="seg" role="radiogroup" aria-label="Light or dark">
+        <label><input type="radio" name="theme" value="system"> Same as this device</label>
+        <label><input type="radio" name="theme" value="light"> Light</label>
+        <label><input type="radio" name="theme" value="dark"> Dark</label>
+      </div>
+      <p class="muted" style="margin:10px 0 0">Only changes this screen. Each phone or computer keeps its own choice.</p>
+    </div>
+    <div class="panel" id="pwPanel">
+      <h2>Password for other devices</h2>
+      <p id="pwState" role="status"></p>
+      <!-- Shown at the booth PC only: the password is set and changed here. -->
+      <form id="pwForm" hidden>
+        <label for="pwNew">New password</label>
+        <input id="pwNew" type="password" autocomplete="new-password" maxlength="128">
+        <label for="pwAgain">Type it again</label>
+        <input id="pwAgain" type="password" autocomplete="new-password" maxlength="128">
+        <div class="wide">
+          <button type="submit" class="btn primary" id="pwSave">Set password</button>
+          <span id="pwMsg" class="msg" role="status"></span>
+        </div>
+        <div class="wide muted" id="pwHelp"></div>
+      </form>
+      <!-- Shown on other devices. -->
+      <div id="pwRemote" hidden>
+        <p class="muted">The password can only be set or changed at the booth PC.</p>
+        <button type="button" class="btn" id="signOut">Sign out of this device</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="signin">
+  <form class="panel" id="signinForm">
+    <h1>Sound Recorder</h1>
+    <p style="margin:0">Type the recorder password to continue.</p>
+    <label for="signinPw" class="muted">Password</label>
+    <input id="signinPw" type="password" autocomplete="current-password" maxlength="128" required>
+    <label class="tick"><input type="checkbox" id="signinStay" checked> Stay signed in on this device</label>
+    <button type="submit" class="btn primary" id="signinBtn">Sign in</button>
+    <span id="signinMsg" class="msg" role="status"></span>
+  </form>
+</div>
+
+<dialog id="deleteDialog">
+  <form method="dialog">
+    <h2 id="deleteTitle"></h2>
+    <ul id="deleteList"></ul>
+    <p id="deleteKept" style="margin-top:0"></p>
+    <p class="muted" style="margin-top:0">Deleted recordings cannot be brought back.</p>
+    <div class="buttons">
+      <button value="cancel" class="btn" autofocus>Keep</button>
+      <button value="delete" class="btn danger" id="deleteConfirm">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="replaceDialog">
+  <form method="dialog">
+    <h2>Replace sections saved before?</h2>
+    <p style="margin-bottom:0">These sections were saved before, and their start or end has moved since. Saving again replaces the old files:</p>
+    <ul id="replaceList"></ul>
+    <div class="buttons">
+      <button value="cancel" class="btn" autofocus>Keep the old files</button>
+      <button value="replace" class="btn danger" id="replaceConfirm">Replace</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="scrub.js"></script>
+<script>
+// =================================================================== sign-in
+// Every request carries X-Recorder: 1 (the recorder refuses changes without
+// it, so other websites cannot make them). A 401 means this device is not
+// signed in: show the sign-in screen instead of the recorder.
+const plainFetch = window.fetch.bind(window);
+window.fetch = async (url, opts = {}) => {
+  const headers = new Headers(opts.headers || {});
+  headers.set('X-Recorder', '1');
+  const r = await plainFetch(url, { ...opts, headers });
+  if (r.status === 401 && !String(url).startsWith('/api/auth')) showSignIn();
+  return r;
+};
+let auth = null;
+let started = false;
+function showSignIn(message) {
+  if (document.body.classList.contains('needs-signin')) return;
+  document.body.classList.add('needs-signin');
+  try { leaveViewer(); } catch { }
+  const msg = document.getElementById('signinMsg');
+  msg.textContent = message || ''; msg.className = 'msg';
+  document.getElementById('signinPw').value = '';
+  setTimeout(() => document.getElementById('signinPw').focus(), 0);
+}
+async function loadAuth() {
+  const r = await plainFetch('/api/auth', { cache: 'no-store' });
+  auth = await r.json();
+  return auth;
+}
+document.getElementById('signinForm').onsubmit = async e => {
+  e.preventDefault();
+  const msg = document.getElementById('signinMsg'), btn = document.getElementById('signinBtn');
+  btn.disabled = true; msg.textContent = 'Checking…'; msg.className = 'msg';
+  try {
+    const r = await fetch('/api/auth/signin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: document.getElementById('signinPw').value, stay: document.getElementById('signinStay').checked }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) { location.reload(); return; }
+    msg.textContent = body.error || 'Could not sign in. Please try again.'; msg.className = 'msg bad';
+    document.getElementById('signinPw').select();
+  } catch { msg.textContent = 'Could not reach the recorder.'; msg.className = 'msg bad'; }
+  btn.disabled = false;
+};
+
+const $ = id => document.getElementById(id);
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+let status = null;
+
+function hms(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+function clockTime(sec) {   // 4:05 or 1:04:05, for the player
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// =================================================================== views
+const VIEWS = ['record', 'files', 'schedule', 'settings', 'sections'];
+function showView(v) {
+  // "#file/<file name>" is the file viewer of one recording ("#sections/..." is
+  // the older address of the same screen).
+  let master = null;
+  const m = /^(file|sections)\/(.*)$/.exec(v);
+  if (m) {
+    try { master = decodeURIComponent(m[2]); } catch { master = null; }
+    v = master ? 'sections' : 'files';
+  }
+  if (!VIEWS.includes(v) || (v === 'sections' && !master)) v = 'record';
+  // Leaving the viewer (or moving to another file) stops playback.
+  if (document.body.dataset.view === 'sections' && (v !== 'sections' || master !== secMaster)) leaveViewer();
+  document.body.dataset.view = v;
+  const tab = v === 'sections' ? 'files' : v;
+  for (const b of document.querySelectorAll('#tabs button'))
+    if (b.dataset.view === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  if (v === 'sections') openViewer(master);
+  if (v === 'files') loadFiles();
+  if (v === 'schedule' && !schedDirty) { loadSchedule(); $('scheduleMsg').textContent = ''; }
+  if (v === 'settings') { loadSettings(); $('settingsMsg').textContent = ''; loadPassword(); $('pwMsg').textContent = ''; }
+  window.scrollTo(0, 0);
+}
+function go(v) {
+  if (location.hash === '#' + v) showView(v); else location.hash = v;
+}
+for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => go(b.dataset.view);
+for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);
+window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
+
+// =================================================================== theme
+function themeChoice() { try { return localStorage.getItem('theme') || 'system'; } catch { return 'system'; } }
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  try { if (t === 'system') localStorage.removeItem('theme'); else localStorage.setItem('theme', t); } catch { }
+  themeChanged();
+}
+for (const r of document.querySelectorAll('input[name=theme]')) {
+  r.checked = r.value === themeChoice();
+  r.onchange = () => applyTheme(r.value);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
+let themeVersion = 0;
+function themeChanged() {
+  waveColours = null;
+  themeVersion++;
+  for (const w of Wave.all) w.draw();
+}
+
+// ================================================================== record
+const MIN_DB = -60;
+const HISTORY = 1200;           // one minute at 20 readings a second
+let history = [];
+let hold = [0, 0], holdUntil = [0, 0], clipUntil = [0, 0];
+let shownMode = null;
+let waveColours = null;
+
+for (const db of [-60, -48, -36, -24, -18, -12, -6, 0]) {
+  const s = el('span', null, db);
+  s.style.left = pos(db) * 100 + '%';
+  $('ticks').appendChild(s);
+}
+
+function toDb(v) { return v > 0 ? 20 * Math.log10(v) : -Infinity; }
+function pos(db) { return Math.min(1, Math.max(0, (db - MIN_DB) / -MIN_DB)); }
+
+function drawMeter(row, ch, peak) {
+  const now = performance.now();
+  const p = pos(toDb(peak));
+  if (p >= hold[ch] || now > holdUntil[ch]) { hold[ch] = p; holdUntil[ch] = now + 1500; }
+  if (peak >= 0.99) clipUntil[ch] = now + 3000;
+  row.querySelector('.cover').style.width = (1 - p) * 100 + '%';
+  row.querySelector('.hold').style.left = 'calc(' + hold[ch] * 100 + '% - 3px)';
+  const label = row.querySelector('.db');
+  if (now < clipUntil[ch]) { label.textContent = 'TOO LOUD'; label.className = 'db clip'; }
+  else {
+    const db = toDb(peak);
+    label.textContent = (db < MIN_DB ? '< ' + MIN_DB : db.toFixed(0)) + ' dB';
+    label.className = 'db';
+  }
+}
+
+function drawWave() {
+  const c = $('wave');
+  if (c.offsetParent === null) return;          // not on screen
+  if (!waveColours) {
+    const cs = getComputedStyle(document.documentElement);
+    waveColours = { rec: cs.getPropertyValue('--red').trim(), idle: cs.getPropertyValue('--green').trim() };
+  }
+  const g = c.getContext('2d');
+  const w = c.width, h = c.height, mid = h / 2;
+  g.clearRect(0, 0, w, h);
+  // Each stretch keeps the colour it had when the sound came in: red if it
+  // went into a recording, green if not. Starting or stopping never recolours it.
+  const step = w / HISTORY;
+  const offset = HISTORY - history.length;
+  let last = null;
+  for (let i = 0; i < history.length; i++) {
+    const [v, rec] = history[i];
+    const fill = rec ? waveColours.rec : waveColours.idle;
+    if (fill !== last) { g.fillStyle = fill; last = fill; }
+    const a = Math.max(1, v * mid);
+    g.fillRect((offset + i) * step, mid - a, Math.max(1, step), a * 2);
+  }
+}
+
+let lastFileSeen;
+function render(levels) {
+  const s = status;
+  const stereo = s.stereo;
+  // Both inputs always show a meter; the one that is not recorded is dimmed.
+  const use1 = s.inputMode !== 'input2', use2 = s.inputMode !== 'input1';
+  if (s.inputMode !== shownMode) { history = []; shownMode = s.inputMode; }
+  $('row1').classList.toggle('unused', !use1);
+  $('row2').classList.toggle('unused', !use2);
+  $('row1').querySelector('small').textContent = use1 ? '' : 'not recorded';
+  $('row2').querySelector('small').textContent = use2 ? '' : 'not recorded';
+
+  // The waveform shows what goes into the file.
+  for (const l of levels) history.push([stereo ? Math.max(l[0], l[1]) : (use1 ? l[0] : l[1]), l[4] > 0]);
+  if (history.length > HISTORY) history = history.slice(-HISTORY);
+
+  if (levels.length) {
+    // Use the loudest reading in this batch so short peaks are not missed.
+    let p1 = 0, p2 = 0;
+    for (const l of levels.slice(-3)) { p1 = Math.max(p1, l[0]); p2 = Math.max(p2, l[1]); }
+    drawMeter($('row1'), 0, s.deviceOk ? p1 : 0);
+    drawMeter($('row2'), 1, s.deviceOk ? p2 : 0);
+  } else if (!s.deviceOk) {
+    drawMeter($('row1'), 0, 0);
+    drawMeter($('row2'), 1, 0);
+  }
+  drawWave();
+
+  const recording = s.state === 'recording';
+  document.body.classList.toggle('recording', recording);
+  $('stateText').textContent = recording ? 'RECORDING' : 'READY';
+  $('elapsed').textContent = hms(s.elapsedSec);
+  $('file').textContent = recording ? s.file : '';
+  $('rec').disabled = recording;
+  $('stop').disabled = !recording;
+
+  const da = $('deviceAlert');
+  da.classList.toggle('show', !s.deviceOk);
+  da.textContent = s.deviceOk ? '' :
+    (recording ? 'NOT RECORDING SOUND: ' : 'PROBLEM: ') + (s.deviceError || 'Audio input not available');
+
+  const ea = $('errorAlert');
+  ea.classList.toggle('show', !!s.lastError);
+  ea.textContent = s.lastError || '';
+
+  $('disk').textContent = (s.diskFreeBytes / 1073741824).toFixed(1) + ' GB';
+  const hours = s.remainingSec / 3600;
+  $('room').textContent = hours >= 10 ? Math.floor(hours).toLocaleString('en-US') + ' hours of recording' : hms(s.remainingSec);
+  $('format').textContent = (s.format === 'wav' ? 'WAV ' : 'MP3 ' + s.bitrateKbps + ' kbps ') +
+    (stereo ? 'stereo' : s.inputMode === 'input2' ? 'mono, input 2' : 'mono, input 1');
+  // While recording: what this file gets, with auto level's live gain ("auto level: +4 dB").
+  // When idle: what the next recording will use.
+  const al = s.autoLevel === 'off' ? 'auto level off'
+    : recording && s.autoLevelDb != null ? 'auto level: ' + (Math.round(s.autoLevelDb) > 0 ? '+' : '') + Math.round(s.autoLevelDb) + ' dB'
+    : 'auto level ' + s.autoLevel;
+  $('proc').textContent = (s.lowCutHz ? 'low-cut ' + s.lowCutHz + ' Hz' : 'low-cut off') + ', ' + al;
+  setHoldMode(!!s.holdToStop, recording);
+  const ck = s.serverTime ? niceDateTime(s.serverTime) : '';
+  if ($('clock').dataset.v !== ck) {
+    $('clock').dataset.v = ck;
+    const cut = ck.lastIndexOf(' ') + 1;   // the date hides on narrow phones, the time stays
+    $('clock').replaceChildren(el('span', 'date', ck.slice(0, cut)), ck.slice(cut));
+  }
+
+  // A recording started or stopped: the file lists change.
+  if (s.file !== lastFileSeen) {
+    if (lastFileSeen !== undefined) loadFiles();
+    // The file that was being recorded is finished: the file viewer picks up
+    // its full length (and it can now be renamed, deleted and cut).
+    if (lastFileSeen && playing === lastFileSeen) {
+      const t = audio.currentTime || 0, wasPaused = audio.paused;
+      audio.src = fileUrl(playing) + '?v=' + Date.now();   // not the copy the browser already has
+      audio.currentTime = t;
+      if (!wasPaused) audio.play().catch(() => { });
+      loadWave(playing, false);
+    }
+    if (lastFileSeen && secMaster === lastFileSeen) openViewer(secMaster, true);
+    lastFileSeen = s.file;
+  }
+  // Keep the length of the file being recorded current in the lists.
+  for (const t of document.querySelectorAll('[data-live-len]')) t.textContent = 'Recording now · ' + hms(s.elapsedSec);
+}
+
+function niceDateTime(t) {      // "2026-12-05 21:44:03" -> "Saturday 5 December, 21:44"
+  const d = parseLocal(t);
+  return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ' + t.slice(11, 16);
+}
+function parseLocal(t) {        // "2026-12-05T21:44:00" or with a space, read as the recorder's local time
+  return new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13) || 0, +t.slice(14, 16) || 0, +t.slice(17, 19) || 0);
+}
+
+async function press(url) {
+  const msg = $('recMsg');
+  msg.textContent = '';
+  msg.className = 'msg bad';
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      msg.textContent = body.error || 'That did not work. Please try again.';
+    }
+  } catch { msg.textContent = 'Could not reach the recorder.'; }
+}
+$('rec').onclick = () => press('/api/record/start');
+
+// ---- Stop, and "Hold to stop" (Settings). A guard against an accidental
+// tap on the page, not security: the button must be held for 2 seconds while
+// a bar fills it; letting go early stops nothing and says how. Works with a
+// mouse, a finger, and the keyboard (hold Space or Enter). A screen reader's
+// "click" cannot be held, so that asks "Stop the recording now?" instead.
+const HOLD_MS = 2000;
+let holdMode = false, holdTimer = 0, holdKeyDown = false, lastPress = -1e9;   // lastPress: when a finger, mouse or key last let go
+function setHoldMode(on, recording) {
+  if (on !== holdMode) {
+    holdMode = on;
+    $('stop').querySelector('.label').textContent = on ? '■ Hold to stop' : '■ Stop';
+    cancelHold(false);
+  }
+  if (!recording) cancelHold(false);
+}
+function holdMsg(text) {
+  const msg = $('recMsg');
+  msg.textContent = text;
+  msg.className = 'msg hint';
+}
+function startHold() {
+  const b = $('stop');
+  if (b.disabled || holdTimer) return;
+  b.style.setProperty('--hold-ms', HOLD_MS + 'ms');
+  b.classList.remove('holding');
+  void b.offsetWidth;            // restart the fill from empty
+  b.classList.add('holding');
+  holdMsg('Keep holding to stop...');
+  holdTimer = setTimeout(() => {
+    holdTimer = 0;
+    b.classList.remove('holding');
+    press('/api/record/stop');
+  }, HOLD_MS);
+}
+function cancelHold(hint) {
+  if (!holdTimer) return;
+  clearTimeout(holdTimer);
+  holdTimer = 0;
+  $('stop').classList.remove('holding');
+  if (hint) holdMsg('Not stopped. To stop, hold the button down for 2 seconds.');
+  else $('recMsg').textContent = '';
+}
+const stopBtn = $('stop');
+stopBtn.addEventListener('pointerdown', e => {
+  if (!holdMode || e.button !== 0) return;
+  e.preventDefault();
+  lastPress = performance.now();
+  try { stopBtn.setPointerCapture(e.pointerId); } catch { }
+  startHold();
+});
+stopBtn.addEventListener('pointerup', () => { lastPress = performance.now(); if (holdMode) cancelHold(true); });
+stopBtn.addEventListener('pointercancel', () => { lastPress = performance.now(); if (holdMode) cancelHold(true); });
+stopBtn.addEventListener('contextmenu', e => { if (holdMode) e.preventDefault(); });   // a long press is not a right-click here
+stopBtn.addEventListener('keydown', e => {
+  if (!holdMode || (e.key !== ' ' && e.key !== 'Enter')) return;
+  e.preventDefault();             // no click from the keyboard: the hold decides
+  holdKeyDown = true;
+  if (!e.repeat) startHold();
+});
+stopBtn.addEventListener('keyup', e => {
+  if (!holdMode || (e.key !== ' ' && e.key !== 'Enter')) return;
+  e.preventDefault();
+  holdKeyDown = false;
+  lastPress = performance.now();
+  cancelHold(true);
+});
+stopBtn.addEventListener('blur', () => { holdKeyDown = false; cancelHold(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancelHold(false); });
+stopBtn.addEventListener('click', e => {
+  if (!holdMode) { press('/api/record/stop'); return; }
+  // In hold mode a mouse, finger or key is handled above; the click that follows is ignored.
+  if (holdKeyDown || e.detail > 0 || performance.now() - lastPress < 800) return;
+  // A click with no press behind it (a screen reader, voice control): it cannot hold, so ask.
+  if (confirm('Stop the recording now?')) press('/api/record/stop');
+});
+
+// "+10 min" / "+30 min": move the stop of the scheduled recording later.
+async function addTime(minutes) {
+  const msg = $('recMsg');
+  msg.textContent = '';
+  $('add10').disabled = $('add30').disabled = true;   // no double taps; the next status re-enables them
+  try {
+    const r = await fetch('/api/schedule/extend', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes })
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) msg.textContent = body.error || 'That did not work. Please try again.';
+    else if (body.status) renderSchedule(body.status);
+  } catch { msg.textContent = 'Could not reach the recorder.'; }
+}
+$('add10').onclick = () => addTime(10);
+$('add30').onclick = () => addTime(30);
+
+// =================================================================== files
+let files = [];
+let checked = new Set();        // names ticked for "Delete selected"
+let renaming = false;           // the rename box in the file viewer is open
+let filesLoading = false, filesAgain = false;
+
+async function loadFiles() {
+  if (filesLoading) { filesAgain = true; return; }
+  filesLoading = true;
+  try {
+    const r = await fetch('/api/files', { cache: 'no-store' });
+    if (r.ok) {
+      files = await r.json();
+      // Do not redraw under someone typing a new name.
+      renderFiles();
+    }
+  } catch { /* the offline banner already says so */ }
+  filesLoading = false;
+  if (filesAgain) { filesAgain = false; loadFiles(); }
+}
+
+function startedOf(f) { return parseLocal(f.started || f.modified); }
+
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = new Date(d); day.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - day) / 86400000);
+  const date = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] +
+    (d.getFullYear() !== today.getFullYear() ? ' ' + d.getFullYear() : '');
+  if (diff === 0) return 'Today, ' + date;
+  if (diff === 1) return 'Yesterday, ' + date;
+  return date;
+}
+function lengthText(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + ' s';
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? h + ' h ' + m + ' min' : m + ' min ' + s + ' s';
+}
+function sizeText(b) {
+  return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' :
+         b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+}
+function hhmm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function fileUrl(name) { return '/api/files/' + encodeURIComponent(name); }
+
+function renderFiles() {
+  // Forget ticks and selections for files that have gone.
+  const names = new Set(files.map(f => f.name));
+  for (const n of [...checked]) if (!names.has(n)) checked.delete(n);
+  for (const f of files) if (f.recording) checked.delete(f.name);
+
+  $('filesCount').textContent = files.length === 0 ? '' : files.length === 1 ? '1 file' : files.length + ' files';
+  const box = $('fileGroups');
+  box.replaceChildren();
+  if (files.length === 0) box.appendChild(el('p', 'muted', 'No recordings yet. They appear here as soon as a recording starts.'));
+
+  // Sections are listed under the recording they were saved from, in order.
+  const sectionsOf = new Map();
+  for (const f of files) if (f.sectionOf) {
+    if (!sectionsOf.has(f.sectionOf)) sectionsOf.set(f.sectionOf, []);
+    sectionsOf.get(f.sectionOf).push(f);
+  }
+  for (const list of sectionsOf.values()) list.sort((a, b) => (a.sectionStart || 0) - (b.sectionStart || 0));
+
+  let lastDay = null, list = null;
+  for (const f of files) {
+    if (f.sectionOf) continue;
+    const d = startedOf(f);
+    const label = dayLabel(d);
+    if (label !== lastDay) {
+      box.appendChild(el('h3', 'day-head', label));
+      list = box.appendChild(el('ul', 'file-list'));
+      lastDay = label;
+    }
+    list.appendChild(fileRow(f, true));
+    for (const s of sectionsOf.get(f.name) || []) list.appendChild(fileRow(s, true));
+  }
+  renderSelBar();
+  renderLatest();
+  if (secMaster) showViewerHead();
+}
+
+function fileRow(f, full) {
+  const li = el('li', 'file' + (f.sectionOf && full ? ' sub' : ''));
+  li.dataset.name = f.name;
+  const row = li.appendChild(el('div', 'row'));
+
+  if (full) {
+    const pick = row.appendChild(el('label', 'pick'));
+    const cb = pick.appendChild(document.createElement('input'));
+    cb.type = 'checkbox';
+    cb.checked = checked.has(f.name);
+    cb.disabled = f.recording;
+    cb.setAttribute('aria-label', f.recording ? f.name + ' is being recorded' : 'Choose ' + f.name);
+    cb.onchange = () => { cb.checked ? checked.add(f.name) : checked.delete(f.name); renderSelBar(); };
+  }
+
+  const main = row.appendChild(el('button', 'main'));
+  if (!full) main.style.paddingLeft = '14px';
+  // A section shows where it starts in the full recording instead of a time of day.
+  const time = main.appendChild(el('span', 'time', f.sectionOf ? clockTime(f.sectionStart) : hhmm(startedOf(f))));
+  if (f.sectionOf) time.title = 'Starts ' + clockTime(f.sectionStart) + ' into the full recording';
+  main.appendChild(el('span', 'name', f.name));
+  const meta = main.appendChild(el('span', 'meta'));
+  if (f.recording) {
+    const live = meta.appendChild(el('span', 'live', 'Recording now · ' + hms(status ? status.elapsedSec : f.durationSec)));
+    live.dataset.liveLen = '1';
+  } else {
+    meta.textContent = lengthText(f.durationSec) + ' · ' + sizeText(f.sizeBytes);
+    if (f.sectionOf) { meta.appendChild(document.createTextNode(' · ')); meta.appendChild(el('span', 'tag', 'Section')); }
+    if (f.sectionCount) meta.appendChild(document.createTextNode(' · ' + (f.sectionCount === 1 ? '1 section' : f.sectionCount + ' sections')));
+  }
+  main.onclick = () => go('file/' + encodeURIComponent(f.name));
+  return li;
+}
+function filesNote(text, good) {
+  const m = $('filesMsg');
+  m.textContent = text;
+  m.className = 'msg ' + (good ? 'good' : 'bad');
+  clearTimeout(filesNote.t);
+  if (good) filesNote.t = setTimeout(() => { m.textContent = ''; }, 8000);
+}
+
+function renderSelBar() {
+  $('selBar').hidden = checked.size === 0;
+  $('selCount').textContent = checked.size === 1 ? '1 file chosen' : checked.size + ' files chosen';
+}
+$('clearSelected').onclick = () => { checked.clear(); renderFiles(); };
+$('deleteSelected').onclick = () => confirmDelete([...checked]);
+
+function confirmDelete(names, after) {
+  const dlg = $('deleteDialog');
+  $('deleteTitle').textContent = names.length === 1 ? 'Delete this recording?' : 'Delete these ' + names.length + ' recordings?';
+  const list = $('deleteList');
+  list.replaceChildren();
+  for (const n of names) {
+    const f = files.find(x => x.name === n);
+    list.appendChild(el('li', null, n + (f ? ' (' + lengthText(f.durationSec) + ')' : '')));
+  }
+  // Deleting a full recording leaves the sections saved from it.
+  const masters = names.map(n => files.find(x => x.name === n)).filter(f => f && f.sectionCount);
+  const kept = masters.reduce((n, f) => n + f.sectionCount, 0);
+  $('deleteKept').textContent = !kept ? '' :
+    (names.length === 1 ? 'Its ' + (kept === 1 ? 'saved section is' : kept + ' saved sections are') :
+      kept === 1 ? '1 section saved from these recordings is' : 'The ' + kept + ' sections saved from these recordings are') +
+    ' kept. Tick them as well to delete them too.';
+  $('deleteConfirm').textContent = names.length === 1 ? 'Delete' : 'Delete all ' + names.length;
+  // Act on the button pressed (the form's submit), not on the dialog's close
+  // event, which one browser tab was seen not to send.
+  dlg.querySelector('form').onsubmit = async e => {
+    if (!e.submitter || e.submitter.value !== 'delete') return;
+    try {
+      const r = await fetch('/api/files/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ names }),
+      });
+      const body = await r.json().catch(() => ({}));
+      const gone = body.deleted || [];
+      if (after && gone.length) after(gone);
+      for (const n of gone) checked.delete(n);
+      if (r.ok) filesNote(gone.length === 1 ? 'Deleted ' + gone[0] + '.' : 'Deleted ' + gone.length + ' recordings.', true);
+      else filesNote(body.error || 'Nothing was deleted. Please try again.', false);
+    } catch { filesNote('Could not reach the recorder. Nothing was deleted.', false); }
+    loadFiles();
+  };
+  dlg.showModal();
+}
+
+// Wide screens: the five newest recordings beside the recorder.
+function renderLatest() {
+  const ul = $('latest');
+  ul.replaceChildren();
+  if (files.length === 0) { ul.appendChild(el('li', 'muted', 'No recordings yet.')); return; }
+  for (const f of files.filter(x => !x.sectionOf).slice(0, 5)) {
+    const li = fileRow(f, false);
+    const d = startedOf(f);
+    const day = dayLabel(d).split(',')[0];
+    li.querySelector('.time').textContent = hhmm(d);
+    li.querySelector('.name').textContent = day === 'Today' || day === 'Yesterday' ? day : DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3);
+    li.querySelector('.main').title = f.name;
+    ul.appendChild(li);
+  }
+}
+
+// ================================================================== player
+const audio = $('audio');
+let playing = null;             // file loaded for playing (only while the file viewer is open)
+const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>';
+let knownLength = 0;
+let stopAt = null;              // "Hear the end" pauses playback here
+
+// A waveform you can drag along with a mouse or a finger, or step through
+// with the arrow keys. The played part is in colour; the line is the play
+// head. In the file viewer it can also zoom in (buttons, mouse wheel,
+// two-finger pinch), shows each section shaded with a numbered tab at its
+// start and end that can be dragged, and opens a small menu on right-click
+// or a long press.
+const MIN_SPAN = 3;             // seconds across the waveform at the closest zoom
+class Wave {
+  static all = [];
+  constructor(canvas, opt) {
+    this.c = canvas;
+    this.opt = opt || {};
+    this.data = null;           // overview: { bucket: seconds per value, from: 0, peaks: Uint8Array }
+    this.detail = null;         // fine values for a stretch, when zoomed in: { bucket, from, peaks }
+    this.loading = false;
+    this.length = 0;
+    this.time = 0;
+    this.drag = null;           // { kind: 'scrub' | 'handle', t, h, orig, id, x0, y0, x, y }
+    this.v0 = 0;                // zoomed view: first second shown ...
+    this.span = 0;              // ... and how many seconds; 0 means the whole recording
+    this.ptrs = new Map();      // fingers down, for the pinch
+    this.pinch = null;
+    this.pressTimer = 0;
+    this.menuAt = 0;
+    this.band = this.opt.handles ? 28 : 0;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'slider');
+    canvas.setAttribute('aria-label', this.opt.label || 'Position in the recording');
+    canvas.setAttribute('aria-valuemin', '0');
+    canvas.addEventListener('pointerdown', e => this.down(e));
+    canvas.addEventListener('pointermove', e => this.move(e));
+    canvas.addEventListener('pointerup', e => this.up(e));
+    canvas.addEventListener('pointercancel', e => this.up(e, true));
+    canvas.addEventListener('keydown', e => this.key(e));
+    canvas.addEventListener('contextmenu', e => this.menu(e));
+    if (this.opt.zoom) canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
+    new ResizeObserver(() => this.draw()).observe(canvas);
+    Wave.all.push(this);
+  }
+  setData(d, loading) { this.data = d; this.loading = !!loading; this.draw(); }
+  setDetail(d) { this.detail = d; this.draw(); }
+  setLength(len) {
+    len = len || 0;
+    if (len === this.length) return;
+    this.length = len;
+    if (this.span) this.setView(this.v0, this.span, true); else this.draw();
+  }
+  setTime(t) {
+    if (this.drag && this.drag.kind === 'scrub') return;
+    if (t === this.time) return;
+    this.time = t;
+    // While playing, a zoomed view turns the page when the play head runs off it.
+    if (this.zoomed() && !this.drag && !this.pinch && (t < this.v0 || t > this.v0 + this.span)) this.setView(t - this.span * 0.1, this.span);
+    else this.draw();
+  }
+  shown() { return this.drag && this.drag.kind === 'scrub' ? this.drag.t : this.time; }
+
+  // ---- what part of the recording is on screen
+  zoomed() { return this.span > 0 && this.span < this.length; }
+  view() { return this.zoomed() ? [this.v0, this.v0 + this.span] : [0, this.length]; }
+  setView(v0, span, quiet) {
+    const len = this.length;
+    if (!(len > 0)) return;
+    span = Math.max(Math.min(MIN_SPAN, len), span);
+    if (span >= len) { this.span = 0; this.v0 = 0; }
+    else { this.span = span; this.v0 = Math.min(len - span, Math.max(0, v0)); }
+    this.draw();
+    if (this.opt.onView && !quiet) this.opt.onView();
+  }
+  zoomBy(f, around) {
+    const [a, b] = this.view(), span = b - a;
+    if (!(span > 0)) return;
+    const p = Math.min(1, Math.max(0, (around - a) / span));
+    this.setView(around - p * span * f, span * f);
+  }
+  // Show time t, keeping the zoom; with `margin` it sits that far in from the left edge.
+  reveal(t, margin) {
+    if (!this.zoomed()) return;
+    if (margin != null) this.setView(t - margin, this.span);
+    else if (t < this.v0 || t > this.v0 + this.span) this.setView(t - this.span / 2, this.span);
+  }
+  xToTime(clientX) {
+    const r = this.c.getBoundingClientRect(), [a, b] = this.view();
+    return Math.min(this.length, Math.max(0, a + (clientX - r.left) / r.width * (b - a)));
+  }
+  timeToX(t, w) { const [a, b] = this.view(); return b > a ? (t - a) / (b - a) * w : 0; }
+
+  // ---- section tabs
+  handleAt(e) {
+    if (!this.opt.handles || this.opt.locked) return null;
+    const hs = this.opt.handles();
+    if (!hs.length) return null;
+    const r = this.c.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const inBand = y <= this.band + 6;
+    let best = null, bestD = Infinity;
+    for (const h of hs) {
+      const hx = this.timeToX(h.t, r.width);
+      let d;
+      if (inBand) {
+        // The tab sits to the right of a start line and to the left of an end line.
+        const lo = h.kind === 'start' ? hx - 4 : hx - 34, hi = h.kind === 'start' ? hx + 34 : hx + 4;
+        d = x >= lo && x <= hi ? Math.abs(x - hx) / 100 : Math.min(Math.abs(x - lo), Math.abs(x - hi)) + 1;
+        if (d > 8) continue;
+      } else {
+        d = Math.abs(x - hx);
+        if (e.pointerType !== 'mouse' || d > 5) continue;
+      }
+      if (d < bestD) { bestD = d; best = h; }
+    }
+    return best;
+  }
+
+  // ---- mouse and touch
+  down(e) {
+    if (e.button > 0 || !(this.length > 0)) return;
+    e.preventDefault();
+    this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { this.c.setPointerCapture(e.pointerId); } catch { }   // keeps the drag when the finger leaves the waveform
+    if (this.ptrs.size === 2 && this.opt.zoom) { this.cancelDrag(); this.startPinch(); return; }
+    if (this.drag || this.pinch || this.ptrs.size > 1) return;
+    this.c.focus({ preventScroll: true });
+    const h = this.handleAt(e);
+    this.drag = h ? { kind: 'handle', h, t: h.t, orig: h.t }
+                  : { kind: 'scrub', t: this.xToTime(e.clientX) };
+    Object.assign(this.drag, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+    if (e.pointerType !== 'mouse' && this.opt.onMenu && !h) this.pressTimer = setTimeout(() => this.longPress(), 550);
+    this.moved();
+  }
+  move(e) {
+    if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pinch) { this.movePinch(); return; }
+    if (!this.drag) {
+      if (this.opt.handles && e.pointerType === 'mouse') this.c.style.cursor = this.handleAt(e) ? 'ew-resize' : '';
+      return;
+    }
+    if (e.pointerId !== this.drag.id) return;
+    this.drag.x = e.clientX; this.drag.y = e.clientY;
+    if (this.pressTimer && Math.hypot(e.clientX - this.drag.x0, e.clientY - this.drag.y0) > 8) { clearTimeout(this.pressTimer); this.pressTimer = 0; }
+    let t = this.xToTime(e.clientX);
+    if (this.drag.kind === 'handle') t = this.opt.clampHandle(this.drag.h, t);
+    this.drag.t = t;
+    this.moved();
+  }
+  moved() {
+    if (this.drag.kind === 'handle' && this.opt.onHandleDrag) this.opt.onHandleDrag(this.drag.h, this.drag.t);
+    if (this.opt.onScrub) this.opt.onScrub(this.drag);
+    this.draw();
+  }
+  up(e, cancelled) {
+    this.ptrs.delete(e.pointerId);
+    if (this.pinch) { if (this.ptrs.size < 2) this.pinch = null; return; }
+    if (!this.drag || e.pointerId !== this.drag.id) return;
+    clearTimeout(this.pressTimer); this.pressTimer = 0;
+    if (cancelled) { this.cancelDrag(); return; }
+    const d = this.drag;
+    this.drag = null;
+    if (d.kind === 'scrub') { this.time = d.t; this.opt.onSeek(d.t); }
+    else if (this.opt.onHandleMoved) this.opt.onHandleMoved(d.h, d.t, d.orig);
+    this.draw();
+  }
+  // Drop a drag without doing anything (a second finger came down, or the menu opened).
+  cancelDrag() {
+    clearTimeout(this.pressTimer); this.pressTimer = 0;
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    if (d.kind === 'handle' && this.opt.onHandleDrag) this.opt.onHandleDrag(d.h, d.orig);
+    if (this.opt.onScrub) this.opt.onScrub(null);
+    this.draw();
+  }
+  longPress() {
+    this.pressTimer = 0;
+    const d = this.drag;
+    if (!d || d.kind !== 'scrub') return;
+    this.cancelDrag();
+    this.openMenu(d.t, d.x, d.y);
+  }
+  menu(e) {
+    e.preventDefault();
+    if (!this.opt.onMenu || !(this.length > 0)) return;
+    this.cancelDrag();
+    this.openMenu(this.xToTime(e.clientX), e.clientX, e.clientY);
+  }
+  openMenu(t, x, y) {
+    // A long press can also raise the browser's own context menu event: open once.
+    if (performance.now() - this.menuAt < 800) return;
+    this.menuAt = performance.now();
+    this.opt.onMenu(t, x, y);
+  }
+  startPinch() {
+    const [p, q] = [...this.ptrs.values()];
+    const r = this.c.getBoundingClientRect(), [a, b] = this.view();
+    const mid = (p.x + q.x) / 2;
+    this.pinch = { d0: Math.max(20, Math.abs(p.x - q.x)), span0: b - a, at: a + (mid - r.left) / r.width * (b - a) };
+  }
+  movePinch() {
+    if (this.ptrs.size < 2) return;
+    const [p, q] = [...this.ptrs.values()];
+    const r = this.c.getBoundingClientRect(), pin = this.pinch;
+    const d = Math.max(20, Math.abs(p.x - q.x)), mid = (p.x + q.x) / 2;
+    const span = Math.min(this.length, pin.span0 * pin.d0 / d);
+    this.setView(pin.at - (mid - r.left) / r.width * span, span);
+  }
+  wheel(e) {
+    if (!(this.length > 0)) return;
+    e.preventDefault();
+    const [a, b] = this.view(), span = b - a, w = this.c.clientWidth || 1;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? w : 1;
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (e.shiftKey || sideways) {
+      const d = (sideways ? e.deltaX : e.deltaY) * unit;
+      if (this.zoomed()) this.setView(a + d / w * span, span);
+    } else {
+      this.zoomBy(Math.exp(Math.max(-200, Math.min(200, e.deltaY * unit)) * 0.003), this.xToTime(e.clientX));
+    }
+  }
+  key(e) {
+    if (!(this.length > 0)) return;
+    const [a, b] = this.view();
+    // Steps follow the zoom: 5 s (1 s with Shift) across the whole recording, finer when zoomed in.
+    const step = Math.min(5, Math.max(0.05, (b - a) / 40)), fine = e.shiftKey ? step / 5 : step;
+    let t;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') t = this.time - fine;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') t = this.time + fine;
+    else if (e.key === 'PageDown') t = this.time - 60;
+    else if (e.key === 'PageUp') t = this.time + 60;
+    else if (e.key === 'Home') t = 0;
+    else if (e.key === 'End') t = this.length;
+    else if (this.opt.zoom && (e.key === '+' || e.key === '=')) { e.preventDefault(); this.zoomBy(0.5, this.time); return; }
+    else if (this.opt.zoom && (e.key === '-' || e.key === '_')) { e.preventDefault(); this.zoomBy(2, this.time); return; }
+    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (this.opt.onSpace) this.opt.onSpace(); return; }
+    else return;
+    e.preventDefault();
+    this.time = Math.min(this.length, Math.max(0, t));
+    this.opt.onSeek(this.time);
+    this.reveal(this.time);
+    this.draw();
+  }
+
+  colours() {
+    if (this._cv !== themeVersion || !this._col) {
+      const cs = getComputedStyle(document.documentElement);
+      const v = n => cs.getPropertyValue(n).trim();
+      this._col = { played: v('--wave-played'), rest: v('--wave-rest'), mark: v('--mark'), region: v('--region'),
+                    head: v('--text'), dim: v('--dim'), panel: v('--panel') };
+      this._cv = themeVersion;
+    }
+    return this._col;
+  }
+  // The values to draw from: the fine ones when zoomed in far enough and they cover the view.
+  source(a, b, w) {
+    const o = this.data, d = this.detail;
+    if (d && d.peaks.length && (b - a) / w < (o ? o.bucket : 0.1) * 1.5 &&
+        d.from <= a + 0.001 && d.from + d.peaks.length * d.bucket >= Math.min(b, this.length) - 0.03) return d;
+    return o;
+  }
+  draw() {
+    const c = this.c, w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;                       // not on screen
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const col = this.colours();
+    const top = this.band, mid = top + (h - top) / 2, half = (h - top) / 2 - 2;
+    const len = this.length, t = this.shown(), headX = this.timeToX(t, w);
+    const [a, b] = this.view();
+
+    // Sections shaded; one still waiting for its end is lighter.
+    if (this.opt.regions && len > 0) {
+      g.fillStyle = col.region;
+      for (const r of this.opt.regions()) {
+        const x0 = Math.max(0, this.timeToX(r.a, w)), x1 = Math.min(w, this.timeToX(r.b, w));
+        if (x1 <= x0) continue;
+        g.globalAlpha = r.open ? 0.5 : 1;
+        g.fillRect(x0, top, x1 - x0, h - top);
+      }
+      g.globalAlpha = 1;
+    }
+
+    // Centre line, then the peaks: one column per pixel, the loudest value it covers.
+    g.fillStyle = col.rest;
+    g.fillRect(0, mid - 1, w, 2);
+    g.fillStyle = col.played;
+    g.fillRect(0, mid - 1, Math.max(0, Math.min(w, headX)), 2);
+    const d = this.source(a, b, w);
+    if (d && d.peaks.length && len > 0) {
+      const spp = (b - a) / w, from = d.from || 0, n = d.peaks.length;
+      let last = null;
+      for (let x = 0; x < w; x++) {
+        const t0 = a + x * spp;
+        const b0 = Math.floor((t0 - from) / d.bucket);
+        if (b0 >= n) break;
+        const b1 = Math.min(n, Math.max(b0 + 1, Math.floor((t0 + spp - from) / d.bucket)));
+        let v = 0;
+        for (let k = Math.max(0, b0); k < b1; k++) if (d.peaks[k] > v) v = d.peaks[k];
+        const amp = Math.max(1, v / 255 * half);
+        const fill = x < headX ? col.played : col.rest;
+        if (fill !== last) { g.fillStyle = fill; last = fill; }
+        g.fillRect(x, mid - amp, 1, amp * 2);
+      }
+    } else if (this.loading && h >= 30) {
+      g.fillStyle = col.dim;
+      g.font = '13px "Segoe UI", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.fillText('Drawing the waveform…', w / 2, mid - 6);
+    }
+
+    // Starts and ends: a line, and a numbered tab to grab (right of a start, left of an end).
+    if (this.opt.handles && len > 0) {
+      g.font = '600 13px "Segoe UI", system-ui, sans-serif';
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      for (const hd of this.opt.handles()) {
+        const x = Math.round(this.timeToX(hd.t, w));
+        if (x < -40 || x > w + 40) continue;
+        const dragged = this.drag && this.drag.kind === 'handle' && this.drag.h.kind === hd.kind && this.drag.h.i === hd.i;
+        g.fillStyle = col.mark;
+        g.fillRect(x - (dragged ? 2 : 1), top, dragged ? 4 : 2, h - top);
+        const tw = 32, tx = hd.kind === 'start' ? x - 1 : x - tw + 1;
+        g.beginPath();
+        g.roundRect(tx, 1, tw, top - 3, hd.kind === 'start' ? [2, 6, 6, 2] : [6, 2, 2, 6]);
+        g.fill();
+        g.fillStyle = col.panel;
+        g.fillText(hd.kind === 'start' ? (hd.i + 1) + ' ▸' : '◂ ' + (hd.i + 1), tx + tw / 2, top / 2);
+      }
+      g.textBaseline = 'alphabetic';
+    }
+
+    // When zoomed in, the times at the two edges.
+    if (this.zoomed() && h >= 60) {
+      g.font = '12px "Segoe UI", system-ui, sans-serif';
+      g.fillStyle = col.dim;
+      g.textAlign = 'left';
+      g.fillText(preciseTime(a), 4, h - 5);
+      g.textAlign = 'right';
+      g.fillText(preciseTime(b), w - 4, h - 5);
+    }
+
+    // Play head, with a knob in the middle.
+    if (len > 0 && headX >= -2 && headX <= w + 2) {
+      g.fillStyle = col.head;
+      const hx = Math.min(w - 1, Math.max(1, headX));
+      g.fillRect(hx - 1, top, 2, h - top);
+      g.beginPath();
+      g.arc(hx, mid, this.drag && this.drag.kind === 'scrub' ? 7 : 5, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    c.setAttribute('aria-valuemax', String(Math.round(len)));
+    c.setAttribute('aria-valuenow', String(Math.round(t)));
+    c.setAttribute('aria-valuetext', clockTime(t) + ' of ' + clockTime(len));
+    if (this.opt.onDraw) this.opt.onDraw();
+  }
+}
+
+// Playback happens only in the file viewer: it loads the file when it opens
+// and stops and lets go of it when it closes.
+function loadAudio(name, len) {
+  playing = name;
+  knownLength = len || 0;
+  stopAt = null;
+  audio.src = fileUrl(name);
+  loadWave(name, false);
+  updatePlayer();
+}
+function stopAudio() {
+  scrubbing = false;
+  Scrub.forget();
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  playing = null;
+  stopAt = null;
+  waveFor = null;
+  waveData = null;
+  clearTimeout(waveTimer);
+}
+
+// Scrub audio (scrub.js): while the play head or a section mark is dragged,
+// short bits of the sound under it play. Playback pauses for the drag and
+// carries on from the new place afterwards. An arrow-key step while paused
+// plays one bit too.
+let scrubbing = false, scrubResume = false;
+function scrubMove(d) {
+  if (!d || !playing) { scrubEnd(); return; }
+  if (!scrubbing) { scrubbing = true; scrubResume = !audio.paused; audio.pause(); }
+  Scrub.at(fileUrl(playing), d.t);
+}
+function scrubEnd() {
+  Scrub.stop();
+  if (!scrubbing) return false;
+  scrubbing = false;
+  if (scrubResume && playing) audio.play().catch(() => { });
+  return true;
+}
+function playerLength() {
+  const d = audio.duration;
+  return isFinite(d) && d > 0 ? d : knownLength;
+}
+function seekTo(t) {
+  if (!playing) return;
+  stopAt = null;
+  audio.currentTime = Math.max(0, t);
+  updatePlayer();
+}
+function togglePlay() {
+  if (!playing) return;
+  if (audio.paused) audio.play().catch(() => { }); else audio.pause();
+}
+let shownPaused = null;
+function updatePlayer() {
+  const len = playerLength();
+  if (stopAt != null && !audio.paused && audio.currentTime >= stopAt) {
+    const at = stopAt;
+    stopAt = null;
+    audio.pause();
+    audio.currentTime = at;
+  }
+  const paused = audio.paused;
+  if (paused !== shownPaused) {
+    shownPaused = paused;
+    for (const b of [$('secPlay')]) {
+      b.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+      b.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+    }
+  }
+  const now = audio.currentTime || 0;
+  if (secMaster && secMaster === playing) { secWave.setLength(len); secWave.setTime(now); }
+  showTimes();
+}
+// The time shown follows a drag before playback jumps there.
+function showTimes() {
+  const len = playerLength();
+  const dragging = secWave.drag && secWave.drag.kind === 'scrub' ? secWave : null;
+  const t = dragging ? dragging.drag.t : audio.currentTime || 0;
+  const text = clockTime(t) + ' / ' + clockTime(len);
+  if (secMaster) { $('secTime').textContent = text; markCurrentSection(t); }
+}
+for (const ev of ['play', 'pause', 'timeupdate', 'durationchange', 'loadedmetadata', 'ended', 'seeked'])
+  audio.addEventListener(ev, updatePlayer);
+// Smooth play head while playing.
+let raf = 0;
+function frame() { raf = 0; if (!audio.paused) { updatePlayer(); raf = requestAnimationFrame(frame); } }
+audio.addEventListener('play', () => { if (!raf) raf = requestAnimationFrame(frame); });
+audio.addEventListener('pause', () => { stopAt = null; });
+audio.addEventListener('error', () => {
+  if (!playing) return;
+  $('secTime').textContent = 'This recording could not be played.';
+});
+
+// Waveform overview from the recorder: worked out once per recording (a long
+// one takes a few seconds the first time). For the file being recorded it is
+// what is on disk so far, refreshed now and then.
+let waveFor = null, waveData = null, waveLoading = false, waveTimer = 0;
+async function loadWave(name, refresh) {
+  clearTimeout(waveTimer);
+  const mp3 = /\.(mp3|wav)$/i.test(name);   // the recorder draws both
+  if (!refresh) { waveFor = name; waveData = null; setWaveData(null, mp3); }
+  if (!mp3) return;
+  try {
+    const r = await fetch(fileUrl(name) + '/waveform', { cache: 'no-store' });
+    if (waveFor !== name) return;
+    if (!r.ok) { if (!refresh) setWaveData(null, false); return; }
+    const w = await r.json();
+    if (waveFor !== name) return;
+    const bin = atob(w.peaks || '');
+    const peaks = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) peaks[i] = bin.charCodeAt(i);
+    waveData = { bucket: w.bucketSeconds, from: 0, peaks };
+    setWaveData(waveData, false);
+    if (!w.complete) waveTimer = setTimeout(() => { if (waveFor === name) loadWave(name, true); }, 15000);
+  } catch {
+    if (waveFor === name && !refresh) setWaveData(null, false);
+  }
+}
+function setWaveData(d, loading) {
+  waveLoading = loading;
+  if (secMaster && secMaster === waveFor) secWave.setData(d, loading);
+}
+
+// ================================================================ sections
+// One recording (the master) on a screen of its own. Each section has its own
+// start and end (gaps between them are fine), a name, and a tick; ticked
+// sections are saved as their own files. The master itself is never changed.
+// The names offered for sections come from Settings (fetched when a file opens).
+let PRESETS = ['Intro', 'Talk', 'Music', 'Q&A'];
+async function loadPresets() {
+  try {
+    const s = await (await fetch('/api/settings', { cache: 'no-store' })).json();
+    if (Array.isArray(s.sectionNames)) PRESETS = s.sectionNames;
+  } catch { /* keep the last list */ }
+}
+const MIN_SECTION = 1;          // seconds; the recorder refuses anything shorter
+const NEAR_START = 10;          // "Start here" this close before a section moves its start
+let secMaster = null;           // file name in the file viewer
+let sec = null;                 // { sections: [{ start, end|null, name, save, custom }], saved: [...], recording, durationSec }
+let secRememberTimer = 0, secBusy = false;
+
+
+const secWave = new Wave($('secWave'), {
+  label: 'Position in the recording. Drag, or use the arrow keys (Shift for smaller steps, + and − to zoom).',
+  handles: () => secHandles(),
+  regions: () => secRegions(),
+  zoom: true,
+  onScrub: d => { showTimes(); scrubMove(d); },
+  onSeek: t => {
+    seekTo(t);
+    if (!scrubEnd() && playing && audio.paused) Scrub.at(fileUrl(playing), t);   // an arrow-key step
+  },
+  onSpace: togglePlay,
+  clampHandle: (h, t) => clampEdge(h.i, h.kind, t),
+  onHandleDrag: (h, t) => { sec.sections[h.i][h.kind] = t; },
+  onHandleMoved: (h, t, orig) => {
+    scrubEnd();
+    const s = sec.sections[h.i];
+    s[h.kind] = round3(t);
+    if (Math.abs(t - orig) > 0.0005) {
+      const i = resort(s);   // a start dragged past another start changes the numbers
+      edgesChanged();
+      secNote('Section ' + (i + 1) + (h.kind === 'start' ? ' now starts at ' : ' now ends at ') + preciseTime(t) + '.', true);
+    }
+  },
+  onMenu: (t, x, y) => openWaveMenu(t, x, y),
+  onView: () => { wantDetail(); },
+  onDraw: () => { drawStrip(); showZoom(); },
+});
+
+function round3(t) { return Math.round(t * 1000) / 1000; }
+function preciseTime(t) { t = Math.max(0, t); return clockTime(Math.floor(t)) + '.' + Math.floor((t % 1) * 10); }
+function secLength() { return playing === secMaster ? playerLength() : (viewInfo ? viewInfo.durationSec : 0); }
+function sectionsUrl(name) { return '/api/sections/' + encodeURIComponent(name); }
+
+// Where a section ends: its own end, or (not marked yet) the end of the recording.
+// Sections may overlap or sit inside each other (the whole event, a talk
+// in it, a clip in the talk); where they overlap the shading is darker.
+function effEnd(i) {
+  const s = sec.sections[i];
+  return s.end != null ? s.end : secLength();
+}
+// Keep the list in order of start (as the recorder does); returns the section's new index.
+function resort(s) {
+  sec.sections.sort((a, b) => a.start - b.start);
+  return sec.sections.indexOf(s);
+}
+// The innermost section at t: of those covering it, the one that started last.
+function sectionAt(t) {
+  let i = -1;
+  sec.sections.forEach((s, k) => { if (s.start <= t && t < effEnd(k)) i = k; });
+  return i;
+}
+function secHandles() {
+  if (!sec) return [];
+  const out = [];
+  sec.sections.forEach((s, i) => {
+    out.push({ kind: 'start', i, t: s.start });
+    if (s.end != null) out.push({ kind: 'end', i, t: s.end });
+  });
+  return out;
+}
+function secRegions() {
+  if (!sec) return [];
+  return sec.sections.map((s, i) => ({ a: s.start, b: effEnd(i), open: s.end == null }));
+}
+// Keep a start or end inside the recording, with the section at least a second
+// long. Other sections do not limit it: sections may overlap.
+function clampEdge(i, kind, t) {
+  const s = sec.sections[i], len = secLength();
+  let lo, hi;
+  if (kind === 'start') {
+    lo = 0;
+    hi = (s.end != null ? s.end : len) - MIN_SECTION;
+  } else {
+    lo = s.start + MIN_SECTION;
+    hi = len;
+  }
+  return Math.min(hi, Math.max(lo, t));
+}
+// The same rule as the recorder: a name used more than once is numbered (Song 1, Song 2).
+function finalNames() {
+  const names = sec.sections.map(s => s.name.replace(/\s+/g, ' ').trim());
+  const count = {}, used = {};
+  for (const n of names) if (n) count[n.toLowerCase()] = (count[n.toLowerCase()] || 0) + 1;
+  return names.map(n => {
+    if (!n) return null;
+    const k = n.toLowerCase();
+    if (count[k] === 1) return n;
+    used[k] = (used[k] || 0) + 1;
+    return n + ' ' + used[k];
+  });
+}
+function sectionFile(name) { return secMaster.replace(/\.[^.]*$/, '') + ' - ' + name + '.mp3'; }
+function savedCopy(file) {
+  return sec.saved.find(x => x.exists && x.file.toLowerCase() === file.toLowerCase());
+}
+function sameAsSaved(old, s) { return s.end != null && Math.abs(old.start - s.start) < 0.03 && Math.abs(old.end - s.end) < 0.03; }
+
+// The file viewer: opening a recording from the Files list (or the latest
+// recordings) lands here. It plays the file, offers Download, Rename and
+// Delete, and for a full MP3 recording the sections. Leaving it stops playback.
+let viewInfo = null;            // the file in the viewer, as the Files list has it
+let renamedTo = null;           // say "Renamed" once the viewer has reopened under the new name
+async function openViewer(name, refresh) {
+  if (secMaster === name && viewInfo && !refresh) { if (sec) renderSections(); updatePlayer(); return; }
+  if (secMaster !== name) {
+    secMaster = name;
+    sec = null;
+    viewInfo = null;
+    secWave.detail = null;
+    secWave.span = 0;
+    secWave.opt.locked = true;
+    $('secTitle').textContent = name;
+    $('secMeta').textContent = '';
+    $('secProblem').textContent = '';
+    $('secBody').hidden = true;
+    $('secActions').hidden = true;
+    closeRename();
+    secNote('', true);
+    $('secRemembered').textContent = '';
+  }
+  // What the recorder knows about the file now.
+  try {
+    const r = await fetch('/api/files', { cache: 'no-store' });
+    if (r.ok) files = await r.json();
+  } catch { /* use the list we have */ }
+  if (secMaster !== name) return;
+  renderFiles();
+  const f = files.find(x => x.name === name);
+  if (!f) {
+    $('secProblem').textContent = 'This recording could not be found. It may have been renamed or deleted.';
+    $('secBody').hidden = $('secActions').hidden = true;
+    return;
+  }
+  showViewerHead();
+  $('secActions').hidden = false;
+  $('secBody').hidden = false;
+  const canCut = /\.mp3$/i.test(name) && !f.sectionOf;
+  $('v-sections').classList.toggle('plain', !canCut);
+  if (playing !== name) loadAudio(name, f.durationSec);
+  else secWave.setData(waveData, waveLoading);
+  updatePlayer();
+  if (!canCut) { sec = null; secWave.opt.locked = true; secWave.draw(); return; }
+
+  await loadPresets();
+  try {
+    const r = await fetch(sectionsUrl(name), { cache: 'no-store' });
+    const body = await r.json().catch(() => ({}));
+    if (secMaster !== name) return;
+    if (!r.ok) { secNote(body.error || 'The sections of this recording could not be read.', false); return; }
+    sec = body;
+  } catch {
+    if (secMaster === name) secNote('Could not reach the recorder.', false);
+    return;
+  }
+  takeSections(sec.sections);
+  secWave.opt.locked = sec.recording;
+  if (sec.recording) secNote('This recording is still going. Sections can be marked and saved after it stops.', false);
+  else if ($('secMsg').textContent.startsWith('This recording is still going')) secNote('', true);
+  renderSections();
+  updatePlayer();
+}
+function takeSections(list) {
+  sec.sections = list.map(s => ({ start: s.start, end: s.end, name: s.name || '', save: !!s.save,
+                                  custom: !!s.name && !PRESETS.includes(s.name) }));
+}
+function leaveViewer() {
+  if (secRememberTimer) rememberNow();
+  closeWaveMenu();
+  closeRename();
+  stopAudio();
+  secMaster = null;
+  sec = null;
+  viewInfo = null;
+}
+// The file's name, when and how long, and what can be done with it.
+function showViewerHead() {
+  const f = secMaster && files.find(x => x.name === secMaster);
+  if (!f) return;
+  viewInfo = f;
+  $('secTitle').textContent = f.name;
+  const d = startedOf(f);
+  const bits = [f.sectionOf ? 'Starts ' + clockTime(f.sectionStart || 0) + ' into ' + f.sectionOf : dayLabel(d) + ', ' + hhmm(d)];
+  bits.push(f.recording ? 'Recording now' : lengthText(f.durationSec), sizeText(f.sizeBytes));
+  if (f.sectionCount) bits.push(f.sectionCount === 1 ? '1 section saved' : f.sectionCount + ' sections saved');
+  $('secMeta').textContent = bits.join(' · ');
+  const dl = $('secDownload');
+  dl.href = fileUrl(f.name) + '?download=1';
+  dl.setAttribute('download', f.name);
+  $('secRenameBtn').disabled = $('secDelete').disabled = !!f.recording;
+  $('secMasterBtn').hidden = !f.sectionOf || !files.some(x => x.name === f.sectionOf);
+  let note = f.recording ? 'Being recorded now. It can be renamed or deleted after the recording stops.'
+           : !f.sectionOf && !/\.mp3$/i.test(f.name) ? 'Sections can only be made from MP3 recordings.' : '';
+  if (renamedTo === f.name) { note = 'Renamed.'; renamedTo = null; }
+  if (note || !$('secNote').textContent.startsWith('Renamed')) $('secNote').textContent = note;
+}
+$('secMasterBtn').onclick = () => { if (viewInfo && viewInfo.sectionOf) go('file/' + encodeURIComponent(viewInfo.sectionOf)); };
+$('secDelete').onclick = () => { if (secMaster) confirmDelete([secMaster], () => go('files')); };
+
+// Rename, from the viewer.
+function closeRename() { $('secRename').hidden = true; $('secRenameMsg').textContent = ''; renaming = false; }
+$('secRenameBtn').onclick = () => {
+  if (!viewInfo) return;
+  const name = viewInfo.name, ext = name.slice(name.lastIndexOf('.'));
+  const input = $('secRenameInput');
+  input.value = name.slice(0, -ext.length);
+  input.setAttribute('aria-label', 'New name for ' + name);
+  $('secRenameExt').textContent = ext;
+  $('secRenameMsg').textContent = '';
+  $('secRenameSave').disabled = false;
+  $('secRename').hidden = false;
+  renaming = true;
+  input.focus();
+  input.select();
+};
+$('secRenameCancel').onclick = closeRename;
+$('secRename').onsubmit = async e => {
+  e.preventDefault();
+  const from = secMaster, msg = $('secRenameMsg'), save = $('secRenameSave');
+  if (!from) return;
+  save.disabled = true;
+  msg.textContent = '';
+  if (secRememberTimer) await rememberNow();   // sections go with the file: remember them first
+  try {
+    const r = await fetch('/api/files/rename', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: $('secRenameInput').value }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) {
+      if (checked.delete(from)) checked.add(body.name);
+      closeRename();
+      renamedTo = body.name;
+      location.replace('#file/' + encodeURIComponent(body.name));   // Back still goes to the list
+      return;
+    }
+    msg.textContent = body.error || 'The file could not be renamed. Please try again.';
+  } catch { msg.textContent = 'Could not reach the recorder.'; }
+  save.disabled = false;
+};
+$('secRenameInput').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeRename(); } });
+function renderSections() {
+  const list = $('secList');
+  list.replaceChildren();
+  const locked = sec.recording;
+  if (!sec.sections.length) {
+    list.appendChild(el('li', 'sec', 'No sections yet. Play the recording and press "Start section here" where the first part begins.'));
+  }
+  sec.sections.forEach((s, i) => {
+    const li = el('li', 'sec');
+    const head = li.appendChild(el('div', 'sec-head'));
+    head.appendChild(el('b', null, 'Section ' + (i + 1)));
+    // The smallest other section this one lies wholly inside, if any.
+    let outer = -1;
+    if (s.end != null) sec.sections.forEach((o, k) => {
+      if (k !== i && o.end != null && o.start <= s.start && s.end <= o.end && !(o.start === s.start && o.end === s.end)
+          && (outer < 0 || o.end - o.start < sec.sections[outer].end - sec.sections[outer].start)) outer = k;
+    });
+    head.appendChild(el('span', 'when', (s.end != null
+      ? preciseTime(s.start) + ' to ' + preciseTime(s.end) + ' · ' + lengthText(s.end - s.start)
+      : 'from ' + preciseTime(s.start) + ' · end not marked yet') + (outer >= 0 ? ' · inside section ' + (outer + 1) : '')));
+    const zoomTo = head.appendChild(el('button', 'btn small', 'Show on waveform'));
+    zoomTo.onclick = () => showSection(i);
+    const rm = head.appendChild(el('button', 'btn small', 'Remove'));
+    rm.setAttribute('aria-label', 'Remove section ' + (i + 1));
+    rm.disabled = locked;
+    rm.onclick = () => {
+      sec.sections.splice(i, 1);
+      edgesChanged();
+      secNote('Section ' + (i + 1) + ' removed. The recording itself is unchanged.', true);
+    };
+    rm.style.marginLeft = '0';
+
+    const row = li.appendChild(el('div', 'sec-name'));
+    const sel = row.appendChild(document.createElement('select'));
+    sel.setAttribute('aria-label', 'Name of section ' + (i + 1));
+    sel.appendChild(el('option', null, 'Choose a name…')).value = '';
+    for (const p of PRESETS) sel.appendChild(el('option', null, p)).value = p;
+    sel.appendChild(el('option', null, 'Other name…')).value = '*';
+    sel.value = s.custom ? '*' : s.name;
+    const input = row.appendChild(document.createElement('input'));
+    input.type = 'text';
+    input.maxLength = 40;
+    input.autocomplete = 'off';
+    input.placeholder = 'Type a name';
+    input.value = s.custom ? s.name : '';
+    input.hidden = !s.custom;
+    input.setAttribute('aria-label', 'Name of section ' + (i + 1));
+    const tick = row.appendChild(el('label', 'toggle'));
+    const cb = tick.appendChild(document.createElement('input'));
+    cb.type = 'checkbox';
+    cb.checked = s.save;
+    cb.setAttribute('aria-label', 'Save section ' + (i + 1) + ' as its own file');
+    tick.appendChild(document.createTextNode(' Save as its own file'));
+    sel.disabled = input.disabled = cb.disabled = locked;
+
+    sel.onchange = () => {
+      s.custom = sel.value === '*';
+      input.hidden = !s.custom;
+      s.name = s.custom ? input.value : sel.value;
+      if (s.custom) input.focus();
+      if (s.name.trim() && !s.save) { s.save = true; cb.checked = true; }  // naming a section means "keep it"
+      changed();
+    };
+    input.oninput = () => {
+      s.name = input.value;
+      if (s.name.trim() && !s.save) { s.save = true; cb.checked = true; }
+      changed();
+    };
+    cb.onchange = () => { s.save = cb.checked; changed(); };
+    li.appendChild(el('div', 'sec-file'));
+
+    // Start and end, each with a way to hear it and to nudge it.
+    for (const kind of ['start', 'end']) {
+      const at = s[kind];
+      const row2 = li.appendChild(el('div', 'sec-edge'));
+      const word = kind === 'start' ? 'Start' : 'End';
+      row2.appendChild(el('span', 'lbl' + (at == null ? ' open' : ''), at == null ? 'End: not marked' : word + ' ' + preciseTime(at)));
+      if (at != null) {
+        const hear = row2.appendChild(el('button', 'btn small', kind === 'start' ? 'Hear the start' : 'Hear the end'));
+        hear.title = kind === 'start' ? 'Plays from 3 seconds before the start' : 'Plays the last 5 seconds and stops at the end';
+        hear.onclick = () => kind === 'start' ? hearStart(i) : hearEnd(i);
+        for (const [delta, label] of [[-1, '−1 s'], [-0.1, '−0.1'], [0.1, '+0.1'], [1, '+1 s']]) {
+          const bt = row2.appendChild(el('button', 'btn small', label));
+          bt.setAttribute('aria-label', 'Move the ' + kind + ' of section ' + (i + 1) + ' ' +
+            (Math.abs(delta) === 1 ? 'one second' : 'a tenth of a second') + (delta < 0 ? ' earlier' : ' later'));
+          bt.disabled = locked;
+          bt.onclick = () => moveEdge(i, kind, at + delta, true);
+        }
+      }
+      const here = row2.appendChild(el('button', 'btn small', 'Set to play head'));
+      here.setAttribute('aria-label', 'Set the ' + kind + ' of section ' + (i + 1) + ' to the play head');
+      here.disabled = locked;
+      here.onclick = () => moveEdge(i, kind, audio.currentTime || 0, false);
+    }
+    list.appendChild(li);
+  });
+  updatePreviews();
+  markCurrentSection(secWave.shown());
+}
+
+// Move a start or end. Nudges stop at the limit; "set to play head" refuses
+// if the play head is out of reach, rather than landing somewhere else.
+function moveEdge(i, kind, t, nudged) {
+  const s = sec.sections[i];
+  const want = round3(t), got = round3(clampEdge(i, kind, want));
+  if (Math.abs(got - want) > 0.0005 && !nudged) {
+    secNote(kind === 'start'
+      ? 'Section ' + (i + 1) + ' cannot start there: it must start at least a second before its end.'
+      : 'Section ' + (i + 1) + ' cannot end there: it must end at least a second after its start.', false);
+    return;
+  }
+  if (s[kind] != null && got === round3(s[kind])) { secNote('Section ' + (i + 1) + "'s " + kind + ' cannot move further that way.', false); return; }
+  s[kind] = got;
+  const k = resort(s);
+  edgesChanged();
+  secNote('Section ' + (k + 1) + (kind === 'start' ? ' now starts at ' : ' now ends at ') + preciseTime(got) + '.', true);
+}
+
+// "Start section here" begins a new section, also inside another one (sections
+// may overlap). Only right next to an existing start (up to 10 s before it, or
+// within a second after it) does it move that start instead, to correct it.
+function startTarget(t) {
+  let best = -1, bestD = Infinity;
+  sec.sections.forEach((s, k) => {
+    const d = s.start - t;
+    if (d >= -MIN_SECTION && d <= NEAR_START && Math.abs(d) < bestD) { best = k; bestD = Math.abs(d); }
+  });
+  return best >= 0 ? { move: best } : { add: true };
+}
+function startHere(t, how) {
+  if (!sec || sec.recording) return;
+  t = round3(t);
+  const target = how || startTarget(t);
+  if (target.move != null) { moveEdge(target.move, 'start', t, false); return; }
+  addSection(t);
+}
+function canAdd(t) {
+  const list = sec.sections, len = secLength();
+  if (list.length >= 40) return 'There can be at most 40 sections.';
+  if (t > len - MIN_SECTION) return 'A section cannot start in the last second of the recording.';
+  return null;
+}
+function addSection(t) {
+  const why = canAdd(t);
+  if (why) { secNote(why, false); return; }
+  const s = { start: t, end: null, name: '', save: false, custom: false };
+  sec.sections.push(s);
+  const at = resort(s);
+  edgesChanged();
+  secNote('Section ' + (at + 1) + ' starts at ' + preciseTime(t) + '. Now play to where it ends and press "End section here".', true);
+}
+// Which sections "End section here" could end at t, best first: those still
+// waiting for an end (the one that started last first), then those already
+// ended, nearest end first (to correct it).
+function endTargets(t) {
+  const open = [], ended = [];
+  sec.sections.forEach((s, k) => { if (s.start < t) (s.end == null ? open : ended).push(k); });
+  open.sort((a, b) => sec.sections[b].start - sec.sections[a].start);
+  ended.sort((a, b) => Math.abs(sec.sections[a].end - t) - Math.abs(sec.sections[b].end - t));
+  return open.concat(ended);
+}
+function endTarget(t) { const l = endTargets(t); return l.length ? l[0] : -1; }
+function endHere(t) {
+  if (!sec || sec.recording) return;
+  t = round3(t);
+  const i = endTarget(t);
+  if (i < 0) { secNote('Start a section first: there is no section before this point.', false); return; }
+  if (t - sec.sections[i].start < MIN_SECTION) { secNote('Section ' + (i + 1) + ' would be shorter than a second. Play a little further first.', false); return; }
+  moveEdge(i, 'end', t, false);
+}
+
+// Play from just before a start, or the last few seconds up to an end.
+function hearStart(i) {
+  const s = sec.sections[i];
+  seekTo(Math.max(0, s.start - 3));
+  secWave.reveal(s.start, secWave.span * 0.4);
+  audio.play().catch(() => { });
+}
+function hearEnd(i) {
+  const s = sec.sections[i];
+  if (s.end == null) return;
+  seekTo(Math.max(s.start, s.end - 5));
+  stopAt = s.end;
+  secWave.reveal(s.end, secWave.span * 0.6);
+  audio.play().catch(() => { });
+}
+// Zoom so the whole section fits, with a little either side.
+function showSection(i) {
+  const s = sec.sections[i], b = effEnd(i), pad = Math.max(1, (b - s.start) * 0.05);
+  secWave.setView(s.start - pad, b - s.start + 2 * pad);
+  seekTo(s.start);
+}
+
+$('startHere').onclick = () => startHere(audio.currentTime || 0);
+$('endHere').onclick = () => endHere(audio.currentTime || 0);
+document.addEventListener('keydown', e => {
+  // S and E start and end a section at the play head, when not typing somewhere.
+  if (document.body.dataset.view !== 'sections' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if (e.key === 's' || e.key === 'S') { e.preventDefault(); startHere(audio.currentTime || 0); }
+  else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); endHere(audio.currentTime || 0); }
+  else if (e.key === 'Escape') closeWaveMenu();
+});
+$('secPlay').onclick = togglePlay;
+$('secBack10').onclick = () => { seekTo((audio.currentTime || 0) - 10); secWave.reveal(audio.currentTime || 0); };
+$('secFwd10').onclick = () => { seekTo(Math.min(secLength(), (audio.currentTime || 0) + 10)); secWave.reveal(audio.currentTime || 0); };
+$('secBack').onclick = () => go('files');
+
+// ---- zoom
+function zoomCentre() {
+  const [a, b] = secWave.view(), t = audio.currentTime || 0;
+  return t >= a && t <= b ? t : (a + b) / 2;
+}
+$('zoomIn').onclick = () => secWave.zoomBy(1 / 3, zoomCentre());
+$('zoomOut').onclick = () => secWave.zoomBy(3, zoomCentre());
+$('zoomAll').onclick = () => secWave.setView(0, Infinity);
+function showZoom() {
+  if (!secMaster) return;
+  const [a, b] = secWave.view();
+  const text = secWave.zoomed() ? 'Showing ' + preciseTime(a) + ' to ' + preciseTime(b) + ' (' + lengthText(b - a) + ')' : 'Showing the whole recording';
+  if ($('zoomText').textContent !== text) $('zoomText').textContent = text;
+  $('zoomOut').disabled = $('zoomAll').disabled = !secWave.zoomed();
+  $('zoomIn').disabled = !(secWave.length > MIN_SPAN) || (secWave.zoomed() && secWave.span <= MIN_SPAN + 0.01);
+}
+// Fine values (13 ms each) for the stretch on screen, fetched when zoomed in
+// past what the overview shows, a little after the zooming stops.
+let detailTimer = 0, detailFor = '';
+function wantDetail() {
+  clearTimeout(detailTimer);
+  if (!secMaster || !secWave.zoomed() || !/\.(mp3|wav)$/i.test(secMaster)) return;
+  const [a, b] = secWave.view(), w = secWave.c.clientWidth || 800;
+  if ((b - a) / w >= (waveData ? waveData.bucket : 0.1) * 1.5) return;   // the overview is fine enough
+  const d = secWave.detail;
+  if (d && d.from <= a + 0.001 && d.from + d.peaks.length * d.bucket >= Math.min(b, secWave.length) - 0.03) return;
+  detailTimer = setTimeout(() => fetchDetail(a, b), 150);
+}
+async function fetchDetail(a, b) {
+  const name = secMaster, pad = (b - a) * 2;
+  const from = Math.max(0, a - pad), to = Math.min(secWave.length, b + pad);
+  const key = name + '|' + from.toFixed(2) + '|' + to.toFixed(2);
+  if (detailFor === key) return;
+  detailFor = key;
+  try {
+    const r = await fetch(fileUrl(name) + '/waveform?from=' + from.toFixed(3) + '&to=' + to.toFixed(3), { cache: 'no-store' });
+    if (!r.ok || secMaster !== name) return;
+    const w = await r.json();
+    if (secMaster !== name) return;
+    const bin = atob(w.peaks || '');
+    const peaks = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) peaks[i] = bin.charCodeAt(i);
+    secWave.setDetail({ bucket: w.bucketSeconds, from: w.from, peaks });
+  } catch { /* the overview stays; it is only coarser */ }
+  finally { if (detailFor === key) detailFor = ''; }
+}
+
+// The strip under the waveform: the whole recording, with a box for the part
+// shown above. Drag the box (or tap the strip) to move along when zoomed in.
+const strip = $('secStrip');
+function drawStrip() {
+  const w = strip.clientWidth, h = strip.clientHeight;
+  if (!w || !h || !secMaster) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (strip.width !== W || strip.height !== H) { strip.width = W; strip.height = H; }
+  const g = strip.getContext('2d'), col = secWave.colours(), len = secWave.length;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!(len > 0)) return;
+  const X = t => t / len * w;
+  g.fillStyle = col.region;
+  for (const r of secRegions()) g.fillRect(X(r.a), 0, X(r.b) - X(r.a), h);
+  const d = waveData, mid = h / 2;
+  g.fillStyle = col.rest;
+  if (d && d.peaks.length) {
+    const per = len / w / d.bucket;
+    for (let x = 0; x < w; x++) {
+      const b0 = Math.floor(x * per);
+      if (b0 >= d.peaks.length) break;
+      const b1 = Math.min(d.peaks.length, Math.max(b0 + 1, Math.floor((x + 1) * per)));
+      let v = 0;
+      for (let k = b0; k < b1; k++) if (d.peaks[k] > v) v = d.peaks[k];
+      const amp = Math.max(0.5, v / 255 * (h / 2 - 2));
+      g.fillRect(x, mid - amp, 1, amp * 2);
+    }
+  } else g.fillRect(0, mid - 0.5, w, 1);
+  g.fillStyle = col.head;
+  g.fillRect(Math.min(w - 1, X(secWave.shown())), 0, 2, h);
+  if (secWave.zoomed()) {
+    const [a, b] = secWave.view();
+    const x0 = X(a), x1 = Math.max(x0 + 6, X(b));
+    g.strokeStyle = col.played;
+    g.lineWidth = 2;
+    g.strokeRect(x0 + 1, 1, x1 - x0 - 2, h - 2);
+  }
+}
+let stripDrag = null;
+strip.addEventListener('pointerdown', e => {
+  if (!secWave.zoomed() || e.button > 0) return;
+  e.preventDefault();
+  try { strip.setPointerCapture(e.pointerId); } catch { }
+  const r = strip.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * secWave.length;
+  // Grabbing the box keeps its offset; tapping outside it centres the box there.
+  const inside = t >= secWave.v0 && t <= secWave.v0 + secWave.span;
+  stripDrag = { id: e.pointerId, off: inside ? t - secWave.v0 : secWave.span / 2 };
+  secWave.setView(t - stripDrag.off, secWave.span);
+});
+strip.addEventListener('pointermove', e => {
+  if (!stripDrag || e.pointerId !== stripDrag.id) return;
+  const r = strip.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * secWave.length;
+  secWave.setView(t - stripDrag.off, secWave.span);
+});
+for (const ev of ['pointerup', 'pointercancel']) strip.addEventListener(ev, () => { stripDrag = null; });
+new ResizeObserver(drawStrip).observe(strip);
+
+// ---- the menu on right-click or a long press
+function openWaveMenu(t, x, y) {
+  if (!sec) return;
+  const m = $('waveMenu');
+  m.replaceChildren();
+  t = round3(t);
+  m.appendChild(el('div', 'when', 'At ' + preciseTime(t)));
+  const item = (text, fn, disabled) => {
+    const b = m.appendChild(el('button', null, text));
+    b.setAttribute('role', 'menuitem');
+    b.disabled = !!disabled;
+    b.onclick = () => { closeWaveMenu(); fn(); };
+    return b;
+  };
+  if (sec) {   // sections only for a full MP3 recording
+    const locked = sec.recording;
+    const st = startTarget(t), ends = endTargets(t).slice(0, 4);
+    const fits = (i, kind) => Math.abs(clampEdge(i, kind, t) - t) < 0.0005;
+    if (st.move != null) {
+      item('Start section ' + (st.move + 1) + ' here', () => startHere(t, st), locked || !fits(st.move, 'start'));
+      item('Start a new section here', () => addSection(t), locked || !!canAdd(t));
+    } else item('Start section here', () => addSection(t), locked || !!canAdd(t));
+    // Sections can overlap, so more than one may be able to end here: offer each.
+    if (!ends.length) item('End section here', () => { }, true);
+    for (const i of ends) item('End section ' + (i + 1) + ' here', () => moveEdge(i, 'end', t, false), locked || !fits(i, 'end'));
+  }
+  item('Play from here', () => { seekTo(t); audio.play().catch(() => { }); });
+  item('Play from 3 seconds before', () => { seekTo(Math.max(0, t - 3)); audio.play().catch(() => { }); });
+  m.hidden = false;
+  m.dataset.openedAt = String(performance.now());
+  // Beside the pointer, kept on screen; on touch a little above the finger.
+  const r = m.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - r.width - 8, Math.max(8, x + 4));
+  let top = y + 6;
+  if (top + r.height > window.innerHeight - 8) top = Math.max(8, y - r.height - 6);
+  m.style.left = left + 'px';
+  m.style.top = top + 'px';
+  const first = m.querySelector('button:not(:disabled)');
+  if (first) first.focus({ preventScroll: true });
+}
+function closeWaveMenu() { $('waveMenu').hidden = true; }
+document.addEventListener('pointerdown', e => {
+  const m = $('waveMenu');
+  if (!m.hidden && !m.contains(e.target) && performance.now() - Number(m.dataset.openedAt || 0) > 300) closeWaveMenu();
+}, true);
+$('waveMenu').addEventListener('keydown', e => {
+  const items = [...$('waveMenu').querySelectorAll('button:not(:disabled)')];
+  const k = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(k + 1) % items.length].focus(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); items[(k - 1 + items.length) % items.length].focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeWaveMenu(); secWave.c.focus(); }
+});
+window.addEventListener('scroll', closeWaveMenu, { passive: true });
+
+function edgesChanged() {
+  renderSections();
+  secWave.draw();
+  rememberSoon();
+}
+function changed() { updatePreviews(); rememberSoon(); }
+
+// What each section will be saved as, and whether it already is.
+function updatePreviews() {
+  if (!sec) return;
+  const names = finalNames();
+  let toSave = 0;
+  [...$('secList').children].forEach((li, i) => {
+    const s = sec.sections[i], box = li.querySelector('.sec-file');
+    if (!s || !box) return;
+    box.replaceChildren();
+    if (!names[i]) { box.textContent = s.save ? 'Choose a name to save this section.' : 'Not saved as a file.'; return; }
+    const file = sectionFile(names[i]);
+    const old = savedCopy(file);
+    const same = old && sameAsSaved(old, s);
+    box.append((s.save ? 'Saves as ' : 'Not ticked: would be ') + file);
+    if (old) {
+      box.append(' · ');
+      box.appendChild(el('span', same ? 'ok' : 'warn', same ? 'Saved' : 'Saved before; its start or end has moved since'));
+    }
+    if (s.save && s.end == null) { box.append(' · '); box.appendChild(el('span', 'warn', 'Mark where it ends first')); }
+    if (s.save && !same) toSave++;
+  });
+  const btn = $('secSave');
+  btn.textContent = toSave === 0 ? 'Save sections' : toSave === 1 ? 'Save 1 section' : 'Save ' + toSave + ' sections';
+  btn.disabled = toSave === 0 || secBusy || sec.recording;
+}
+function markCurrentSection(t) {
+  if (!sec) return;
+  const i = sectionAt(t);
+  [...$('secList').children].forEach((li, k) => li.classList.toggle('current', k === i));
+}
+function secNote(text, good) {
+  const m = $('secMsg');
+  m.textContent = text;
+  m.className = 'msg ' + (text ? (good ? 'good' : 'bad') : '');
+}
+function sectionsBody(replace) {
+  return JSON.stringify({ sections: sec.sections.map(s => ({ start: s.start, end: s.end, name: s.name, save: s.save })), replace });
+}
+
+// Starts, ends and names are remembered by the recorder as they change.
+function rememberSoon() {
+  clearTimeout(secRememberTimer);
+  $('secRemembered').textContent = '';
+  secRememberTimer = setTimeout(rememberNow, 700);
+}
+async function rememberNow() {
+  clearTimeout(secRememberTimer);
+  secRememberTimer = 0;
+  if (!sec || sec.recording) return;
+  const name = secMaster, body = sectionsBody([]);
+  try {
+    const r = await fetch(sectionsUrl(name), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    const res = await r.json().catch(() => ({}));
+    if (secMaster !== name || !sec) return;
+    if (r.ok) { sec.saved = res.saved; $('secRemembered').textContent = 'Sections and names remembered.'; updatePreviews(); }
+    else secNote(res.error || 'The sections could not be remembered. Please try again.', false);
+  } catch {
+    if (secMaster === name) secNote('Could not reach the recorder. The sections are not remembered yet.', false);
+  }
+}
+
+$('secSave').onclick = () => saveSections([]);
+async function saveSections(replace) {
+  if (!sec || secBusy) return;
+  clearTimeout(secRememberTimer);
+  secRememberTimer = 0;
+  secBusy = true;
+  updatePreviews();
+  secNote('Saving…', true);
+  const name = secMaster;
+  try {
+    const r = await fetch(sectionsUrl(name) + '/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: sectionsBody(replace),
+    });
+    const res = await r.json().catch(() => ({}));
+    if (secMaster !== name || !sec) return;
+    if (res.view) sec.saved = res.view.saved;
+    if (r.status === 409 && res.conflicts && res.conflicts.length) {
+      secNote('', true);
+      askReplace(res.conflicts);
+    } else {
+      secNote(r.ok ? res.message : res.error || 'Nothing was saved. Please try again.', r.ok);
+      if (r.ok || (res.saved && res.saved.length)) $('secRemembered').textContent = 'Sections and names remembered.';
+    }
+    loadFiles();
+  } catch {
+    secNote('Could not reach the recorder. Nothing was saved.', false);
+  } finally {
+    secBusy = false;
+    updatePreviews();
+  }
+}
+function askReplace(conflicts) {
+  const dlg = $('replaceDialog');
+  const list = $('replaceList');
+  list.replaceChildren(...conflicts.map(c => el('li', null, c)));
+  $('replaceConfirm').textContent = conflicts.length === 1 ? 'Replace it' : 'Replace all ' + conflicts.length;
+  // Act on the button pressed (the form's submit), not on the dialog's close
+  // event, which one browser tab was seen not to send. Escape keeps the old files.
+  dlg.querySelector('form').onsubmit = e => {
+    if (e.submitter && e.submitter.value === 'replace') saveSections(conflicts);
+    else secNote('Nothing was saved. The old files are unchanged.', false);
+  };
+  dlg.oncancel = () => secNote('Nothing was saved. The old files are unchanged.', false);
+  dlg.showModal();
+}
+
+// ================================================================ settings
+async function loadSettings() {
+  try {
+    const s = await (await fetch('/api/settings', { cache: 'no-store' })).json();
+    $('setInput').value = s.inputMode;
+    savedBitrate = s.bitrateKbps;
+    $('setFormat').value = s.format === 'wav' ? 'wav' : 'mp3:' + s.bitrateKbps;
+    $('setLowCut').value = String(s.lowCutHz);
+    $('setAutoLevel').value = s.autoLevel;
+    $('setHold').checked = !!s.holdToStop;
+    $('setName').value = s.defaultName;
+    $('setSections').value = (s.sectionNames || []).join(', ');
+    if (Array.isArray(s.sectionNames)) PRESETS = s.sectionNames;
+  } catch { /* the offline banner already says so */ }
+}
+let savedBitrate = 192;     // kept when WAV is chosen, so going back to MP3 finds it
+// Each change saves itself (a Save button below the fold on a phone was easy
+// to miss). Saves run one after another so an older one never lands last.
+let settingsSaving = Promise.resolve(), settingsMsgTimer = 0;
+function saveSettings() { settingsSaving = settingsSaving.then(saveSettingsNow); }
+$('settingsForm').onchange = saveSettings;
+$('settingsForm').onsubmit = e => { e.preventDefault(); document.activeElement.blur(); };
+async function saveSettingsNow() {
+  const msg = $('settingsMsg');
+  clearTimeout(settingsMsgTimer);
+  const shown = (text, cls) => { msg.textContent = text; msg.className = 'msg ' + cls; };
+  try {
+    const r = await fetch('/api/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputMode: $('setInput').value,
+        format: $('setFormat').value === 'wav' ? 'wav' : 'mp3',
+        bitrateKbps: $('setFormat').value === 'wav' ? savedBitrate : Number($('setFormat').value.slice(4)),
+        lowCutHz: Number($('setLowCut').value),
+        autoLevel: $('setAutoLevel').value,
+        holdToStop: $('setHold').checked,
+        defaultName: $('setName').value,
+        sectionNames: $('setSections').value.split(','),
+      }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) {
+      shown('Saved', 'good');
+      if (document.activeElement !== $('setName')) $('setName').value = body.defaultName;
+      if (document.activeElement !== $('setSections')) $('setSections').value = body.sectionNames.join(', ');
+      PRESETS = body.sectionNames;
+      savedBitrate = body.bitrateKbps;
+      settingsMsgTimer = setTimeout(() => { msg.textContent = ''; }, 2500);
+    }
+    else shown(body.error || 'Not saved. Please try again.', 'bad');
+  } catch { shown('Could not reach the recorder. Not saved.', 'bad'); }
+}
+
+function renderPassword() {
+  if (!auth) return;
+  const state = $('pwState');
+  $('pwForm').hidden = !auth.booth;
+  $('pwRemote').hidden = auth.booth;
+  if (!auth.booth) {
+    state.className = ''; state.textContent = 'You are signed in on this device.';
+    return;
+  }
+  if (!auth.passwordSet) {
+    state.className = 'bad';
+    state.textContent = 'No password yet. Until one is set, this page only works on this PC.';
+    $('pwSave').textContent = 'Set password';
+    $('pwHelp').textContent = 'At least ' + auth.minLength + ' characters. Once it is set, phones and computers on the private network (Tailscale) can open this page after typing it. This PC never needs it.';
+  } else {
+    state.className = '';
+    state.textContent = auth.openToNetwork
+      ? 'A password is set. Other devices on the private network (Tailscale) can open this page after typing it. This PC never needs it.'
+      : 'A password is set. Opening the page to other devices…';
+    $('pwSave').textContent = 'Change password';
+    $('pwHelp').textContent = 'At least ' + auth.minLength + ' characters. Changing it signs out every other device.';
+  }
+}
+async function loadPassword() {
+  try { await loadAuth(); renderPassword(); } catch { }
+}
+$('pwForm').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('pwMsg'), a = $('pwNew').value, b = $('pwAgain').value;
+  const bad = t => { msg.textContent = t; msg.className = 'msg bad'; };
+  if (a.length < auth.minLength) return bad('The password must be at least ' + auth.minLength + ' characters long.');
+  if (a !== b) return bad('The two passwords are not the same. Please type them again.');
+  const wasSet = auth.passwordSet;
+  msg.textContent = 'Saving…'; msg.className = 'msg';
+  try {
+    const r = await fetch('/api/auth/password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: a }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) return bad(body.error || 'Not saved. Please try again.');
+    $('pwNew').value = ''; $('pwAgain').value = '';
+    msg.textContent = wasSet ? 'Password changed. Every other device has been signed out.' : 'Password set.';
+    msg.className = 'msg good';
+    await loadPassword();
+    // The first time, the recorder opens to the network a moment later.
+    for (let i = 0; i < 10 && !auth.openToNetwork; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      await loadPassword();
+    }
+  } catch { bad('Could not reach the recorder.'); }
+};
+$('signOut').onclick = async () => {
+  try { await fetch('/api/auth/signout', { method: 'POST' }); } catch { }
+  location.reload();
+};
+
+// ================================================================ schedule
+let schedOnce = [];             // once-only dates from the recorder, per slot
+let savedSlots = [];            // as last loaded or saved, for the side panel
+let schedStatus = null;
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
+function timeSelects(cls, label) {
+  return '<span class="hm">' +
+    '<select class="' + cls + '-h" aria-label="' + label + ' hour"><option value="">--</option>' +
+      HOURS.map(h => '<option>' + h + '</option>').join('') + '</select> : ' +
+    '<select class="' + cls + '-m" aria-label="' + label + ' minutes"><option value="">--</option>' +
+      MINUTES.map(m => '<option>' + m + '</option>').join('') + '</select></span>';
+}
+function getTime(card, cls) {
+  const h = card.querySelector('.' + cls + '-h').value, m = card.querySelector('.' + cls + '-m').value;
+  return h && m ? h + ':' + m : '';
+}
+function setTime(card, cls, value) {
+  const hs = card.querySelector('.' + cls + '-h'), ms = card.querySelector('.' + cls + '-m');
+  const [h, m] = (value || ':').split(':');
+  hs.value = h || '';
+  if (m && ![...ms.options].some(o => o.value === m)) {
+    // A minute that is not a multiple of 5 (saved before): keep it selectable.
+    const o = el('option', null, m);
+    const after = [...ms.options].find(x => x.value > m);
+    ms.insertBefore(o, after || null);
+  }
+  ms.value = m || '';
+}
+
+(function buildSlots() {
+  const box = $('slots');
+  for (let i = 0; i < 6; i++) {
+    const n = i + 1;
+    const card = el('div', 'slot');
+    card.innerHTML =
+      '<div class="slot-head"><b>Slot ' + n + '</b>' +
+        '<label class="toggle"><input type="checkbox" class="on"> On</label></div>' +
+      '<div class="fields">' +
+        '<label>Day</label><select class="day" aria-label="Slot ' + n + ' day">' +
+          DAYS.map(d => '<option>' + d + '</option>').join('') + '</select>' +
+        '<label>Start</label>' + timeSelects('start', 'Slot ' + n + ' start') +
+        '<label>Stop</label>' + timeSelects('stop', 'Slot ' + n + ' stop') +
+        '<span></span><label class="toggle"><input type="checkbox" class="repeat"> Every week</label>' +
+      '</div>' +
+      '<div class="sum"></div>';
+    card.querySelector('.on').setAttribute('aria-label', 'Slot ' + n + ' on');
+    card.addEventListener('input', () => { schedOnce[i] = null; describeSlot(card, i); });
+    box.appendChild(card);
+  }
+})();
+
+function slotCards() { return [...$('slots').querySelectorAll('.slot')]; }
+
+function slotText(s, once) {
+  if (!s.enabled) return 'Off';
+  if (!s.start || !s.stop) return 'Fill in the start and stop times';
+  const next = DAYS[(DAYS.indexOf(s.day) + 1) % 7];
+  const date = !s.repeat && once ? ' ' + Number(once.slice(8, 10)) + ' ' + MONTHS[Number(once.slice(5, 7)) - 1] : '';
+  return (s.repeat ? 'Every ' + s.day : 'Once only, ' + s.day + date) + ', ' + s.start + ' to ' + s.stop +
+    (s.stop <= s.start ? ' (' + next + ')' : '');
+}
+function readSlot(card, i) {
+  return {
+    enabled: card.querySelector('.on').checked,
+    day: card.querySelector('.day').value,
+    start: getTime(card, 'start'),
+    stop: getTime(card, 'stop'),
+    repeat: card.querySelector('.repeat').checked,
+    onceDate: schedOnce[i] || null,
+  };
+}
+function describeSlot(card, i) {
+  const s = readSlot(card, i);
+  card.classList.toggle('off', !s.enabled);
+  card.querySelector('.sum').textContent = slotText(s, schedOnce[i]);
+}
+
+function fillSchedule(slots) {
+  savedSlots = slots;
+  slotCards().forEach((card, i) => {
+    const s = slots[i];
+    card.querySelector('.on').checked = s.enabled;
+    card.querySelector('.day').value = s.day;
+    setTime(card, 'start', s.start);
+    setTime(card, 'stop', s.stop);
+    card.querySelector('.repeat').checked = s.repeat;
+    schedOnce[i] = s.onceDate;
+    describeSlot(card, i);
+  });
+  renderSideSlots();
+}
+
+// Unsaved schedule edits: the Save bar sticks to the bottom of the screen and
+// says so, and leaving the tab and coming back keeps the edits.
+var schedDirty = false;     // var: go() can run before this line on page load
+function setSchedDirty(d) {
+  schedDirty = d;
+  $('schedActions').classList.toggle('dirty', d);
+  if (d) { $('scheduleMsg').textContent = 'Not saved yet: press Save schedule';$('scheduleMsg').className = 'msg bad'; }
+}
+$('scheduleForm').addEventListener('input', () => setSchedDirty(true));
+
+async function loadSchedule() {
+  if (schedDirty) return;
+  try { fillSchedule((await (await fetch('/api/schedule', { cache: 'no-store' })).json()).slots); }
+  catch { /* the offline banner already says so */ }
+}
+
+$('scheduleForm').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('scheduleMsg');
+  const slots = slotCards().map(readSlot);
+  try {
+    const r = await fetch('/api/schedule', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slots }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) { setSchedDirty(false); msg.textContent = 'Saved'; msg.className = 'msg good'; fillSchedule(body.slots); renderSchedule(body.status); }
+    else { msg.textContent = body.error || 'Not saved. Please try again.'; msg.className = 'msg bad'; }
+  } catch { msg.textContent = 'Could not reach the recorder.'; msg.className = 'msg bad'; }
+};
+
+function renderSideSlots() {
+  const ul = $('sideSlots');
+  ul.replaceChildren();
+  const next = el('li', 'slotline', schedStatus ? schedStatus.next : '');
+  next.style.fontWeight = '600';
+  ul.appendChild(next);
+  const on = savedSlots.map((s, i) => ({ s, i })).filter(x => x.s.enabled);
+  if (on.length === 0) return;
+  for (const { s, i } of on) {
+    const li = el('li', 'slotline', 'Slot ' + (i + 1) + ': ' + slotText(s, s.onceDate));
+    if (schedStatus && schedStatus.activeSlots.includes(i + 1)) li.classList.add('now');
+    ul.appendChild(li);
+  }
+}
+
+function renderSchedule(sc) {
+  if (!sc) return;
+  const changed = !schedStatus || schedStatus.next !== sc.next || schedStatus.now !== sc.now ||
+    schedStatus.activeSlots.join() !== sc.activeSlots.join();
+  schedStatus = sc;
+  // The line under the timer: what the schedule is doing now, or what happens next.
+  const line = $('nextLine');
+  line.textContent = sc.now || sc.next;
+  line.classList.toggle('bad', !!sc.now && sc.nowIsProblem);
+  // The add-time buttons show only while the schedule itself is recording.
+  const can = sc.canAddMinutes || 0;
+  $('addTime').hidden = !sc.stopsAt;
+  $('add10').disabled = can < 10;
+  $('add30').disabled = can < 30;
+  $('addTimeNote').textContent = !sc.stopsAt ? '' :
+    can < 10 ? 'No more time can be added. Press Record after it stops to carry on by hand.' : '';
+  const now = $('schedNow');
+  now.hidden = !sc.now;
+  now.textContent = sc.now || '';
+  now.className = sc.nowIsProblem ? 'bad' : '';
+  $('schedNext').textContent = sc.next;
+  slotCards().forEach((card, i) => card.classList.toggle('now', sc.activeSlots.includes(i + 1)));
+  const ca = $('clockAlert');
+  ca.classList.toggle('show', !!sc.clockWarning);
+  ca.textContent = sc.clockWarning || '';
+  if (changed) renderSideSlots();
+}
+
+// The countdown to a scheduled start. ms comes from the recorder with every
+// live update (about 20 a second), measured on its own clock, so a phone or
+// laptop with a wrong clock still shows the right count.
+const COUNTDOWN_MS = 15 * 60 * 1000;
+function renderCountdown(ms, sc, s) {
+  const box = $('countdown');
+  const schedRecording = !!(sc && sc.stopsAt);
+  const show = ms != null && sc && sc.nextAt && ms <= COUNTDOWN_MS && !schedRecording;
+  box.hidden = !show;
+  // The countdown says what happens next, so the plain "Next recording" line steps aside
+  // (a line about what the schedule is doing now still shows).
+  $('nextLine').hidden = show && !sc.now;
+  if (!show) return;
+  const manual = s && s.state === 'recording';
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(secs / 60), r = secs % 60;
+  const t = m + ':' + String(r).padStart(2, '0');
+  if (box.dataset.t !== t) {
+    box.dataset.t = t;
+    $('cdTime').textContent = secs > 0 ? t : 'Starting now...';
+  }
+  $('cdLead').textContent = manual ? 'Scheduled time starts in' : 'Recording starts by itself in';
+  const noDevice = s && !s.deviceOk;
+  const note = manual
+    ? 'A recording started by hand is already running. It carries on in the same file and will NOT stop by itself: press Stop when finished.'
+    : noDevice
+    ? 'At ' + sc.nextAt + '. But the M-Track is not connected: it cannot record until it is. Check its USB cable.'
+    : 'At ' + sc.nextAt + '. No need to press Record.';
+  if ($('cdNote').textContent !== note) $('cdNote').textContent = note;
+  box.classList.toggle('soon', !manual && !noDevice && secs <= 10);
+  box.classList.toggle('manual', !!manual || !!noDevice);
+}
+
+// The countdown to the stop of a scheduled recording, in its last 10 minutes,
+// with the add-time buttons inside the same box. Like the start countdown,
+// ms is measured on the recorder's clock and includes any time added.
+const END_COUNTDOWN_MS = 10 * 60 * 1000;
+function renderEndCountdown(ms, sc) {
+  const box = $('endBox');
+  const show = ms != null && sc && sc.stopsAt && ms <= END_COUNTDOWN_MS;
+  $('endCount').hidden = !show;
+  box.classList.toggle('counting', !!show);
+  if (!show) { box.classList.remove('last'); return; }
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  const t = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+  if (box.dataset.t !== t) {
+    box.dataset.t = t;
+    $('endTime').textContent = secs > 0 ? t : 'Stopping now...';
+  }
+  box.classList.toggle('last', secs <= 60);
+}
+
+// ==================================================================== live
+function connect() {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  let first = true;
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (first) {
+      history = []; first = false;
+      // Back after a lost connection: things may have changed meanwhile.
+      loadFiles(); loadSchedule();
+    }
+    status = m.status;
+    $('offline').classList.remove('show');
+    render(m.levels);
+    renderSchedule(m.schedule);
+    renderCountdown(m.startsInMs, m.schedule, m.status);
+    renderEndCountdown(m.stopsInMs, m.schedule);
+  };
+  ws.onclose = () => {
+    $('offline').classList.add('show');
+    // A countdown that has stopped moving would mislead: hide it until the feed is back.
+    $('countdown').hidden = true;
+    $('nextLine').hidden = false;
+    renderEndCountdown(null, null);
+    setTimeout(reconnect, 2000);
+  };
+}
+// Before trying again, check this device is still signed in (signing out
+// elsewhere or a password change closes the feed).
+async function reconnect() {
+  try {
+    const a = await loadAuth();
+    if (!a.booth && !a.signedIn) { showSignIn('You have been signed out. Please sign in again.'); return; }
+  } catch { /* recorder not answering: keep trying */ }
+  connect();
+}
+
+// Durations and sizes of finished files do not change, but other screens can
+// rename or delete: refresh the lists now and then while this page is open.
+setInterval(() => { if (!document.hidden && document.body.dataset.view !== 'schedule' && !renaming) loadFiles(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadFiles(); });
+
+// The booth PC goes straight in; other devices sign in first. If the
+// recorder does not answer yet, start anyway: the offline banner says so and
+// the feed keeps retrying.
+async function start() {
+  try {
+    const a = await loadAuth();
+    if (!a.booth && !a.signedIn) { showSignIn(); return; }
+  } catch { }
+  showView(location.hash.slice(1));
+  connect();
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Checks Mp3Cutter (trim and split without re-encoding) on generated test
+       tones, without a test framework. How to run it: see the top of
+       Program.cs. Uses the same NAudio packages as the recorder; decoding
+       uses Windows' own MP3 decoder (Media Foundation). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.Lame" Version="2.1.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Recorder\Mp3Cutter.cs" Link="Mp3Cutter.cs" />
+  </ItemGroup>
+
+</Project>

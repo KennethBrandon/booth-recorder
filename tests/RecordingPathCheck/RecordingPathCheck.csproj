@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Feeds known signals through the recording path (RecordingSession with
+       low-cut and auto level) into MP3 and WAV files, and checks the WAV
+       waveform and the settings file. How to run it: see the top of Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.Lame" Version="2.1.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Recorder\RecordingSession.cs" Link="RecordingSession.cs" />
+    <Compile Include="..\..\src\Recorder\AudioProcessor.cs" Link="AudioProcessor.cs" />
+    <Compile Include="..\..\src\Recorder\AutoLevel.cs" Link="AutoLevel.cs" />
+    <Compile Include="..\..\src\Recorder\LowCutFilter.cs" Link="LowCutFilter.cs" />
+    <Compile Include="..\..\src\Recorder\SettingsStore.cs" Link="SettingsStore.cs" />
+    <Compile Include="..\..\src\Recorder\Waveforms.cs" Link="Waveforms.cs" />
+    <Compile Include="..\..\src\Recorder\RecorderOptions.cs" Link="RecorderOptions.cs" />
+    <Compile Include="..\..\src\Recorder\ActivityLog.cs" Link="ActivityLog.cs" />
+  </ItemGroup>
+
+</Project>
