@@ -18,6 +18,13 @@ recordings from a web page, at the desk or from home.
 It was built for one job and built to be boring: **a missed recording is the
 failure it exists to prevent.**
 
+<p align="center">
+  <img src="docs/images/record-phone-dark.png" alt="The Record screen on a phone during a scheduled recording: a red RECORDING badge, the running time, the file name, when it will stop by itself, buttons to add 10 or 30 minutes, the input meters, a live waveform and a Hold to stop button" width="280">
+  &nbsp;&nbsp;
+  <img src="docs/images/viewer-phone-dark.png" alt="The file viewer on a phone in dark mode: a recording's waveform with numbered section marks, play controls, and Start section here and End section here buttons" width="280">
+</p>
+<p align="center"><i>Left: a scheduled recording in progress. Right: marking sections of a finished recording. Both on a phone, in dark mode.</i></p>
+
 ## Who it's for
 
 Any place with a mixing desk and regular events that someone wants recorded:
@@ -61,8 +68,6 @@ page needs no training beyond "it's already recording".
   a laptop or a phone (light and dark modes). Other devices sign in with a
   password, and remote access goes over [Tailscale](https://tailscale.com),
   with no ports opened to the internet.
-
-  <img src="docs/images/phone-dark.png" alt="The same file viewer on a phone in dark mode, with tabs for Record, Files, Schedule and Settings along the bottom" width="300">
 - **It keeps Windows out of the way.** Scripts stop update restarts during the
   day, disable sleep and the power button, remove pop-up apps, and open the
   page full screen at sign-in.
