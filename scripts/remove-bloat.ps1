@@ -1,5 +1,5 @@
 # Removes apps this recorder PC does not need, mostly ones that can pop up,
-# sync or nag during a recording. It never touches the Sound Recorder service,
+# sync or nag during a recording. It never touches the Booth Recorder service,
 # Edge, Defender, the Store, audio drivers or the small built-in tools.
 #
 # Safe to run again (for example after a big Windows update brings apps back):

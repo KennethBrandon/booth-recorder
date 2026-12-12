@@ -1,4 +1,4 @@
-# Makes the Sound Recorder web page open by itself when this Windows user
+# Makes the Booth Recorder web page open by itself when this Windows user
 # signs in. Needs NO administrator rights: it only touches this user's own
 # folders. Safe to run again: it simply overwrites what is there.
 #
@@ -6,7 +6,8 @@
 #   1. copies open-ui.ps1 to C:\ProgramData\SoundRecorder, so it keeps
 #      working if the development folder is moved or deleted;
 #   2. adds a scheduled task that runs that copy when this user signs in;
-#   3. puts a "Sound Recorder" icon on the desktop.
+#   3. puts a "Booth Recorder" icon on the desktop.
+# It also removes the task and icon under the app's old name, Sound Recorder.
 #
 # Why ProgramData and not the user's AppData: when this is run from inside
 # the Claude desktop app, Windows quietly redirects anything written under
@@ -22,10 +23,16 @@ $ErrorActionPreference = 'Stop'
 $destDir  = Join-Path $env:ProgramData 'SoundRecorder'
 $script   = Join-Path $destDir 'open-ui.ps1'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'Sound Recorder.lnk'
-$taskName = 'Sound Recorder - open page at sign-in'
-$desktop  = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sound Recorder.lnk'
+$taskName = 'Booth Recorder - open page at sign-in'
+$desktop  = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Booth Recorder.lnk'
+# The same things under the app's old name, taken away so nothing opens twice.
+$oldTask    = 'Sound Recorder - open page at sign-in'
+$oldDesktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sound Recorder.lnk'
 
 try {
+    Unregister-ScheduledTask -TaskName $oldTask -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $oldDesktop -Force -ErrorAction SilentlyContinue
+
     if ($Remove) {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
@@ -52,14 +59,14 @@ try {
     $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'Opens the Sound Recorder page in Edge at sign-in.' -Force | Out-Null
+        -Settings $settings -Description 'Opens the Booth Recorder page in Edge at sign-in.' -Force | Out-Null
 
     # The old Startup-folder shortcut must go, or the page could open twice.
     Remove-Item -LiteralPath $shortcut -Force -ErrorAction SilentlyContinue
 
     $shell = New-Object -ComObject WScript.Shell
 
-    # A "Sound Recorder" icon on the desktop that opens the page straight in
+    # A "Booth Recorder" icon on the desktop that opens the page straight in
     # Edge. It points at Edge itself (not PowerShell), so it can also be
     # pinned to the taskbar by hand: right-click it, "Pin to taskbar".
     $edge = @(
@@ -70,7 +77,7 @@ try {
         $d = $shell.CreateShortcut($desktop)
         $d.TargetPath  = $edge
         $d.Arguments   = '--app=http://127.0.0.1:8080/ --start-maximized'
-        $d.Description = 'Opens the Sound Recorder page.'
+        $d.Description = 'Opens the Booth Recorder page.'
         # Use the recorder's own icon (installed with the service) rather
         # than the Edge logo, so the two are easy to tell apart.
         $icon = 'C:\Program Files\SoundRecorder\wwwroot\favicon.ico'

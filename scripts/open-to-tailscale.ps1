@@ -2,7 +2,7 @@
 # page on port 8080, and nothing else. Needs administrator rights. Safe to
 # run again. Writes what it did to C:\ProgramData\SoundRecorder\firewall-log.txt.
 #
-# What it does: adds ONE Windows firewall rule, "Sound Recorder page
+# What it does: adds ONE Windows firewall rule, "Booth Recorder page
 # (Tailscale only)": inbound TCP port 8080, to the recorder service's program
 # only, from Tailscale addresses only (100.64.0.0/10 and fd7a:115c:a1e0::/48).
 # The local network, the Wi-Fi and the internet stay blocked by Windows'
@@ -24,7 +24,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ruleName = 'SoundRecorder-Page-Tailscale'      # internal name, used to find it again
-$display  = 'Sound Recorder page (Tailscale only)'
+$display  = 'Booth Recorder page (Tailscale only)'
 $program  = 'C:\Program Files\SoundRecorder\SoundRecorder.exe'
 $port     = 8080
 $tailscale = @('100.64.0.0/10', 'fd7a:115c:a1e0::/48')
@@ -75,7 +75,7 @@ try {
         $app = $r | Get-NetFirewallApplicationFilter
         Note "Now: '$($r.DisplayName)' enabled=$($r.Enabled) action=$($r.Action) port=$($p.LocalPort) from=$($a.RemoteAddress -join ', ') program=$($app.Program)"
     }
-    else { Note 'Now: no Sound Recorder page rule.' }
+    else { Note 'Now: no Booth Recorder page rule.' }
 
     $others = Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { $_.Name -ne $ruleName } | Where-Object {
         $pf = $_ | Get-NetFirewallPortFilter

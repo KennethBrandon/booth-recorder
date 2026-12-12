@@ -1,9 +1,17 @@
-# Sound Recorder
+# Booth Recorder
 
 A dedicated audio recorder for a sound booth, replacing a dead
 hardware recorder. This PC lives in the rack and does nothing else.
 **Reliability beats features: a missed recording is the failure to
 avoid.**
+
+**Name** (renamed 2026-12-11 from "Sound Recorder", which clashes with the
+Windows app): what people see says **Booth Recorder** (page title and header,
+README, desktop icon, sign-in task, the service's display name, the firewall
+rule's display name). Everything internal keeps `SoundRecorder`: the service
+name, `C:\Program Files\SoundRecorder`, `C:\ProgramData\SoundRecorder`, the
+`SoundRecorder` namespace and exe, the firewall rule's internal name. Do not
+rename those: the installed PC and the scripts find things by them.
 
 ## People
 
@@ -298,8 +306,8 @@ retrying; password-protect the web UI.
   second jack (both inputs were silent).
 - [x] **Page opens at sign-in.** `scripts\install-open-ui.ps1` (no admin)
   copies `open-ui.ps1` to `C:\ProgramData\SoundRecorder`, registers the
-  scheduled task "Sound Recorder - open page at sign-in" (at logon of this
-  user) and puts a "Sound Recorder" icon on the desktop. The script waits for
+  scheduled task "Booth Recorder - open page at sign-in" (at logon of this
+  user) and puts a "Booth Recorder" icon on the desktop. The script waits for
   the service to answer, then opens Edge in app mode, maximised (not kiosk:
   that is stage f), and logs to `C:\ProgramData\SoundRecorder\open-ui.log`.
   Proven at a real sign-in: page open and maximised 12 s after signing in.

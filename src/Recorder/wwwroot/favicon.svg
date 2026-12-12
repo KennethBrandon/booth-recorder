@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Sound Recorder icon: dark tile, red record dot, three green level bars.
+  <!-- Booth Recorder icon: dark tile, red record dot, three green level bars.
        Kept on a 4-unit grid so it lands on whole pixels at 16 px.
        scripts/make-icon.ps1 draws the same shapes into favicon.ico. -->
   <rect x="1" y="1" width="62" height="62" rx="13" fill="#14171c" stroke="#4a5262" stroke-width="2"/>

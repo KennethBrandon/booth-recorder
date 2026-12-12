@@ -1,4 +1,4 @@
-# Opens the Sound Recorder web page in Microsoft Edge on the booth monitor.
+# Opens the Booth Recorder web page in Microsoft Edge on the booth monitor.
 # Runs by itself when the booth user signs in (see install-open-ui.ps1).
 # Needs no administrator rights.
 #

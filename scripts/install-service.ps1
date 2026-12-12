@@ -1,4 +1,4 @@
-# Installs or updates the Sound Recorder Windows service, safely.
+# Installs or updates the Booth Recorder Windows service (service name SoundRecorder), safely.
 # Must run as administrator.
 #
 # What it does on an update:
@@ -241,9 +241,14 @@ function Invoke-Install {
         Write-Log "Creating service $name."
         New-Service -Name $name `
             -BinaryPathName "`"$dest\SoundRecorder.exe`"" `
-            -DisplayName 'Sound Recorder' `
+            -DisplayName 'Booth Recorder' `
             -Description 'Records audio from the M-Track and serves the recorder web page.' `
             -StartupType Automatic | Out-Null
+    }
+    else {
+        # The name shown in Windows' Services list (it was "Sound Recorder"
+        # before the rename). The service's own name stays SoundRecorder.
+        Set-Service -Name $name -DisplayName 'Booth Recorder'
     }
     Set-RestartOnFailure $true
 

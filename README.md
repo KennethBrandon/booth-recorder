@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/Recorder/wwwroot/favicon.svg" alt="Sound Recorder icon: a red record dot beside three green level bars" width="112">
+  <img src="src/Recorder/wwwroot/favicon.svg" alt="Booth Recorder icon: a red record dot beside three green level bars" width="112">
 </p>
 
-<h1 align="center">Sound Recorder</h1>
+<h1 align="center">Booth Recorder</h1>
 
 <p align="center"><b>Turn a small Windows PC and a USB audio interface into a recorder that
 records every scheduled event by itself and never needs a button pressed.</b></p>
@@ -10,7 +10,7 @@ records every scheduled event by itself and never needs a button pressed.</b></p
 ![The file viewer: a recording's waveform with four named sections marked on it, ready to save as separate files](docs/images/file-viewer.png)
 
 Hardware recorders get old, eat SD cards, and depend on someone remembering to
-press Record. Sound Recorder runs as a Windows service on a small PC in the
+press Record. Booth Recorder runs as a Windows service on a small PC in the
 rack. It records the mixer's output on a schedule, keeps going through power
 cuts and unplugged cables, and lets anyone on the team find, trim and download
 recordings from a web page, at the desk or from home.
@@ -95,7 +95,8 @@ Then open <http://127.0.0.1:8080> on the PC. Recordings go to `C:\Recordings`
 and the plain-English log to `C:\ProgramData\SoundRecorder\recorder-log.txt`.
 The install script is safe to re-run for updates: it refuses while a
 recording is running or about to start, and rolls back if the new version
-does not come up.
+does not come up. (The project was first called Sound Recorder, so the
+service and its folders are still named `SoundRecorder`.)
 
 Optional scripts in `scripts\`:
 
