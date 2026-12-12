@@ -23,7 +23,7 @@ failure it exists to prevent.**
   &nbsp;&nbsp;
   <img src="docs/images/viewer-phone-dark.png" alt="The file viewer on a phone in dark mode: a recording's waveform with numbered section marks, play controls, and Start section here and End section here buttons" width="280">
 </p>
-<p align="center"><i>Left: a scheduled recording in progress. Right: marking sections of a finished recording. Both on a phone, in dark mode.</i></p>
+<p align="center"><i>Left: a scheduled recording in progress (demo levels). Right: marking sections of a finished recording. Both on a phone, in dark mode.</i></p>
 
 ## Who it's for
 
